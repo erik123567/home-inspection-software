@@ -9,6 +9,7 @@ import { processVoiceNotes } from "@/lib/ai/voice-notes";
 import { draftSummary } from "@/lib/ai/summary";
 import { plateComment, type PlateResult } from "@/lib/ai/plate-comment";
 import { captionPhoto } from "@/lib/ai/caption";
+import { reviseComment, type RevisedComment } from "@/lib/ai/revise";
 import { parseAnnotations } from "@his/shared";
 import { reportAsText, reviewReport, type ReviewIssue } from "@/lib/ai/review";
 import type { Tables } from "@his/db";
@@ -134,4 +135,20 @@ export async function savePhotoMarkup(mediaId: string, caption: string, annotati
   const a = parseAnnotations(annotations);
   const { error } = await supabase.from("media").update({ caption: caption.trim().slice(0, 200) || null, annotations: a?.shapes.length ? a : null }).eq("id", mediaId);
   return error ? { error: error.message } : {};
+}
+
+/** Returns the comment rewritten per the instruction; the editor shows it and saves it like any edit. */
+export async function reviseCommentText(commentId: string, instruction: string): Promise<{ error?: string; revised?: RevisedComment }> {
+  const { supabase } = await getContext();
+  if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
+  const text = instruction.trim().slice(0, 1000);
+  if (!text) return { error: "Say or type what to change." };
+  const { data: c } = await supabase.from("item_comments").select("title, body, severity, location, report_items(name)").eq("id", commentId).maybeSingle();
+  if (!c) return { error: "Comment not found." };
+  try {
+    return { revised: await reviseComment({ title: c.title, body: c.body, severity: c.severity, location: c.location }, text, c.report_items?.name ?? "") };
+  } catch (e) {
+    console.error("revise", e);
+    return { error: "Couldn't make that change right now." };
+  }
 }

@@ -8,7 +8,7 @@ import type { ReviewIssue } from "@/lib/ai/review";
 import { PhotoMarkup } from "./photo-markup";
 import { MarkupLayer } from "@/components/annotated-photo";
 import { parseAnnotations } from "@his/shared";
-import { proofreadReport, publishReport, readPlateFromPhoto, suggestComments } from "./actions";
+import { proofreadReport, publishReport, readPlateFromPhoto, reviseCommentText, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
 export type EditorData = {
@@ -271,6 +271,13 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                       <button type="button" onClick={() => removeComment(c.id)} className="ml-auto text-xs text-slate-500 hover:text-rose-600">Remove</button>
                     </div>
                     <Textarea value={c.body} onChange={(e) => updateComment(c.id, { body: e.target.value }, true)} rows={3} />
+                    {data.aiEnabled && <ReviseBox onRevise={async (instruction) => {
+                      const r = await reviseCommentText(c.id, instruction);
+                      if (!r.revised) return r.error ?? "Couldn't make that change.";
+                      const { changed, ...fields } = r.revised;
+                      updateComment(c.id, { ...fields, in_summary: ["deficiency", "safety"].includes(fields.severity) ? true : c.in_summary });
+                      return `Done: ${changed}`;
+                    }} />}
                   </div>
                 ))}
               </div>
@@ -453,5 +460,27 @@ function CheckPanel({ issues, aiEnabled, reportId, published, onJump, onClose, o
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Change this comment": type or dictate an instruction; the comment is rewritten in place. */
+function ReviseBox({ onRevise }: { onRevise: (instruction: string) => Promise<string> }) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!text.trim()) return;
+    setBusy(true); setNote(null);
+    const msg = await onRevise(text);
+    setBusy(false); setNote(msg);
+    if (msg.startsWith("Done")) setText("");
+  };
+  return (
+    <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="✨ Change this comment, e.g. “make it a safety issue, it’s by the dryer”"
+        aria-label="Change this comment" className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1 text-xs" />
+      <button disabled={busy || !text.trim()} className="rounded-md px-2 py-1 text-xs ring-1 ring-slate-300 disabled:opacity-40">{busy ? "Changing…" : "Apply"}</button>
+      {note && <span className="w-full text-xs text-slate-500">{note}</span>}
+    </form>
   );
 }

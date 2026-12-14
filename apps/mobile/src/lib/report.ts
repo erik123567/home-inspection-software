@@ -133,3 +133,22 @@ export async function readDataPlate(media: { id: string; device_path: string | n
   await db.execute("UPDATE media SET caption = ? WHERE id = ?", [out.comment.caption, media.id]);
   return { title: out.comment.title, recallsChecked: out.recallCheck === "ok" };
 }
+
+/** Rewrites a comment per a dictated or typed instruction (needs a connection) and saves it locally. */
+export async function reviseComment(c: { id: string; title: string; body: string; severity: string; location: string | null }, instruction: string, itemName: string): Promise<{ error?: string; changed?: string }> {
+  if (!WEB_URL) return { error: "The app isn't connected to a server." };
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return { error: "Sign in again." };
+  const res = await fetch(`${WEB_URL}/api/ai/revise-comment`, {
+    method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "content-type": "application/json" },
+    body: JSON.stringify({ title: c.title, body: c.body, severity: c.severity, location: c.location, instruction, item: itemName }),
+  }).catch(() => null);
+  if (!res) return { error: "No connection. Try again when you have signal." };
+  const out = await res.json().catch(() => ({})) as { error?: string; revised?: { title: string; body: string; severity: string; location: string | null; changed: string } };
+  if (!out.revised) return { error: out.error ?? "Couldn't make that change." };
+  const r = out.revised;
+  const severe = ["deficiency", "safety"].includes(r.severity);
+  await db.execute(`UPDATE item_comments SET title = ?, body = ?, severity = ?, location = ?${severe ? ", in_summary = 1" : ""}, updated_at = ? WHERE id = ?`,
+    [r.title, r.body, r.severity, r.location, nowIso(), c.id]);
+  return { changed: r.changed };
+}
