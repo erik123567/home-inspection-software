@@ -9,6 +9,7 @@ const items = [
   { href: "/contacts", label: "Clients & agents" },
   { href: "/agencies", label: "Agencies" },
   { href: "/services", label: "Services & pricing", office: true },
+  { href: "/templates", label: "Templates", office: true },
   { href: "/settings", label: "Settings", office: true },
 ];
 

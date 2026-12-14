@@ -1010,6 +1010,12 @@ isOneToOne: false
                            },
 "my_member_id":
 { Args: { "cid": string }; Returns: string
+                           },
+"publish_report":
+{ Args: { "p_report_id": string }; Returns: number
+                           },
+"start_report":
+{ Args: { "p_inspection_id": string,"p_template_id"?: string }; Returns: string
                            }
           }
           Enums: {

@@ -1,0 +1,111 @@
+import type { ReportData } from "@/lib/report-data";
+import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
+
+const SEV: Record<string, { label: string; cls: string; order: number }> = {
+  safety: { label: "Safety", cls: "bg-red-600 text-white", order: 0 },
+  deficiency: { label: "Deficiency", cls: "bg-rose-100 text-rose-800", order: 1 },
+  recommendation: { label: "Recommendation", cls: "bg-amber-100 text-amber-800", order: 2 },
+  maintenance: { label: "Maintenance", cls: "bg-sky-100 text-sky-800", order: 3 },
+  info: { label: "Info", cls: "bg-slate-100 text-slate-700", order: 4 },
+};
+const RATING: Record<string, string> = { inspected: "Inspected", not_inspected: "Not inspected", not_present: "Not present", deficient: "Deficient" };
+
+export function ReportView({ data, print }: { data: ReportData; print?: boolean }) {
+  const { inspection: i, report, sections, items, comments, media } = data;
+  const c = i.companies!;
+  const tz = c.timezone;
+  const client = i.inspection_contacts.find((x) => x.role === "client")?.contacts;
+  const inspector = i.inspection_inspectors[0]?.company_members;
+  const cover = media.find((m) => m.kind === "photo");
+  const summary = comments.filter((x) => x.in_summary || x.severity === "safety" || x.severity === "deficiency")
+    .sort((a, b) => (SEV[a.severity]?.order ?? 9) - (SEV[b.severity]?.order ?? 9));
+  const itemName = (id: string) => items.find((x) => x.id === id)?.name ?? "";
+  const sectionOf = (itemId: string) => sections.find((s) => s.id === items.find((x) => x.id === itemId)?.section_id)?.name ?? "";
+  const cost = (lo: number | null, hi: number | null) => (lo != null && hi != null ? `${formatCents(lo).replace(".00", "")}–${formatCents(hi).replace(".00", "")}` : null);
+
+  return (
+    <article className={`mx-auto bg-white text-slate-900 ${print ? "max-w-none" : "max-w-4xl shadow-sm sm:my-8 sm:rounded-xl"}`}>
+      <header className="border-b border-slate-200 p-8 [break-after:page]">
+        <p className="text-sm font-medium uppercase tracking-wide text-slate-500">{c.name}</p>
+        <h1 className="mt-2 text-3xl font-semibold">{report.title}</h1>
+        <p className="mt-1 text-xl">{formatAddress(i.properties)}</p>
+        {cover?.url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={cover.url} alt="" className="mt-6 max-h-96 w-full rounded-lg object-cover" />
+        )}
+        <dl className="mt-6 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+          <div><dt className="text-slate-500">Inspection date</dt><dd className="font-medium">{formatDateTime(i.scheduled_start, tz)}</dd></div>
+          <div><dt className="text-slate-500">Client</dt><dd className="font-medium">{fullName(client)}</dd></div>
+          <div><dt className="text-slate-500">Inspector</dt><dd className="font-medium">{inspector?.display_name}{inspector?.license_number ? ` (Lic. ${inspector.license_number})` : ""}</dd></div>
+          <div><dt className="text-slate-500">Report</dt><dd className="font-medium">#{i.number} · v{report.version}</dd></div>
+        </dl>
+      </header>
+
+      <section className="border-b border-slate-200 p-8 [break-after:page]">
+        <h2 className="mb-4 text-xl font-semibold">Summary</h2>
+        {summary.length === 0 ? <p className="text-sm text-slate-600">No significant items were noted.</p> : (
+          <ol className="space-y-3">
+            {summary.map((s) => (
+              <li key={s.id} className="flex gap-3 text-sm [break-inside:avoid]">
+                <span className={`h-fit shrink-0 rounded px-2 py-0.5 text-xs font-medium ${SEV[s.severity]?.cls}`}>{SEV[s.severity]?.label}</span>
+                <div>
+                  <p className="font-medium">{sectionOf(s.report_item_id)} › {itemName(s.report_item_id)}: {s.title}{s.location ? ` (${s.location})` : ""}</p>
+                  <p className="text-slate-600">{s.body}</p>
+                  {cost(s.cost_low_cents, s.cost_high_cents) && <p className="text-xs text-slate-500">Typical repair cost: {cost(s.cost_low_cents, s.cost_high_cents)}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {sections.map((sec) => (
+        <section key={sec.id} className="border-b border-slate-200 p-8">
+          <h2 className="text-xl font-semibold">{sec.name}</h2>
+          {sec.description && <p className="mt-1 text-xs text-slate-500">{sec.description}</p>}
+          <div className="mt-4 space-y-6">
+            {items.filter((it) => it.section_id === sec.id).map((it) => {
+              const its = comments.filter((x) => x.report_item_id === it.id);
+              const photos = media.filter((m) => m.report_item_id === it.id && m.url);
+              const info = Object.entries((it.info_values ?? {}) as Record<string, string>).filter(([, v]) => v);
+              return (
+                <div key={it.id} className="[break-inside:avoid-page]">
+                  <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-1">
+                    <h3 className="font-semibold">{it.name}</h3>
+                    <span className={`text-xs ${it.rating === "deficient" ? "font-semibold text-rose-700" : "text-slate-500"}`}>{it.rating ? RATING[it.rating] : "Not rated"}</span>
+                  </div>
+                  {info.length > 0 && <p className="mt-1 text-sm text-slate-600">{info.map(([k, v]) => `${k}: ${v}`).join(" · ")}</p>}
+                  {it.notes && <p className="mt-1 text-sm text-slate-600">{it.notes}</p>}
+                  {its.map((x) => (
+                    <div key={x.id} className="mt-2 text-sm [break-inside:avoid]">
+                      <p><span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${SEV[x.severity]?.cls}`}>{SEV[x.severity]?.label}</span><strong>{x.title}</strong>{x.location ? ` (${x.location})` : ""}</p>
+                      <p className="mt-1 text-slate-700">{x.body}</p>
+                      {photos.filter((p) => p.item_comment_id === x.id).length > 0 && <Photos photos={photos.filter((p) => p.item_comment_id === x.id)} />}
+                    </div>
+                  ))}
+                  {photos.filter((p) => !p.item_comment_id).length > 0 && <Photos photos={photos.filter((p) => !p.item_comment_id)} />}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+
+      <footer className="p-8 text-xs text-slate-500">
+        This report reflects the visual condition of readily accessible systems and components on the date of inspection, in accordance with the applicable standards of practice. It is not a warranty or guarantee.
+        <br />{c.name}{c.license_number ? ` · License ${c.license_number}` : ""}{c.phone ? ` · ${c.phone}` : ""}{c.email ? ` · ${c.email}` : ""}
+      </footer>
+    </article>
+  );
+}
+
+function Photos({ photos }: { photos: { id: string; url: string | null; kind: string; caption: string | null }[] }) {
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {photos.map((p) => p.kind === "video"
+        ? <video key={p.id} src={p.url!} controls className="aspect-[4/3] w-full rounded object-cover print:hidden" />
+        // eslint-disable-next-line @next/next/no-img-element
+        : <figure key={p.id} className="[break-inside:avoid]"><img src={p.url!} alt={p.caption ?? ""} className="aspect-[4/3] w-full rounded object-cover" />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
+    </div>
+  );
+}

@@ -1,0 +1,244 @@
+"use client";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { createClient } from "@/lib/supabase/client";
+import type { Tables, Enums } from "@his/db";
+import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
+import { publishReport } from "./actions";
+
+type Media = Tables<"media"> & { url: string | null };
+export type EditorData = {
+  companyId: string;
+  inspectionId: string;
+  report: Tables<"reports">;
+  sections: Tables<"report_sections">[];
+  items: Tables<"report_items">[];
+  comments: Tables<"item_comments">[];
+  media: Media[];
+  library: Tables<"comments_library">[];
+  infoFields: Record<string, { label: string; options: string[] }[]>;
+};
+
+const RATINGS: { value: Enums<"rating">; label: string; style: string }[] = [
+  { value: "inspected", label: "Inspected", style: "bg-emerald-600 text-white" },
+  { value: "not_inspected", label: "Not inspected", style: "bg-slate-600 text-white" },
+  { value: "not_present", label: "Not present", style: "bg-slate-400 text-white" },
+  { value: "deficient", label: "Deficient", style: "bg-rose-600 text-white" },
+];
+
+export const SEVERITY: Record<string, { label: string; style: string }> = {
+  info: { label: "Info", style: "bg-slate-100 text-slate-700" },
+  maintenance: { label: "Maintenance", style: "bg-sky-100 text-sky-800" },
+  recommendation: { label: "Recommendation", style: "bg-amber-100 text-amber-800" },
+  deficiency: { label: "Deficiency", style: "bg-rose-100 text-rose-800" },
+  safety: { label: "Safety", style: "bg-red-600 text-white" },
+};
+
+const uuid = () => crypto.randomUUID();
+
+export function ReportEditor({ data, publicToken }: { data: EditorData; publicToken: string }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [items, setItems] = useState(data.items);
+  const [comments, setComments] = useState(data.comments);
+  const [media, setMedia] = useState(data.media);
+  const [sectionId, setSectionId] = useState(data.sections[0]?.id ?? "");
+  const [saving, setSaving] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [published, setPublished] = useState(data.report.published_at);
+  const [publishing, startPublish] = useTransition();
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const track = async (p: PromiseLike<{ error: { message: string } | null }>) => {
+    setSaving((n) => n + 1);
+    const { error } = await p;
+    setSaving((n) => n - 1);
+    if (error) setError(error.message);
+  };
+  const debounce = (key: string, fn: () => void) => {
+    clearTimeout(timers.current[key]);
+    timers.current[key] = setTimeout(fn, 600);
+  };
+
+  const updateItem = (id: string, patch: Partial<Tables<"report_items">>, debounced = false) => {
+    setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+    const run = () => track(supabase.from("report_items").update(patch).eq("id", id));
+    if (debounced) debounce(`item:${id}:${Object.keys(patch).join()}`, run); else run();
+  };
+  const updateComment = (id: string, patch: Partial<Tables<"item_comments">>, debounced = false) => {
+    setComments((all) => all.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    const run = () => track(supabase.from("item_comments").update(patch).eq("id", id));
+    if (debounced) debounce(`comment:${id}:${Object.keys(patch).join()}`, run); else run();
+  };
+  const addComment = (item: Tables<"report_items">, lib?: Tables<"comments_library">) => {
+    const row: Tables<"item_comments"> = {
+      id: uuid(), company_id: data.companyId, report_id: data.report.id, report_item_id: item.id,
+      library_comment_id: lib?.id ?? null, title: lib?.title ?? "Comment", body: lib?.body ?? "", severity: lib?.severity ?? "info",
+      location: null, in_summary: lib ? ["deficiency", "safety"].includes(lib.severity) : false,
+      cost_low_cents: lib?.cost_low_cents ?? null, cost_high_cents: lib?.cost_high_cents ?? null,
+      sort_order: comments.filter((c) => c.report_item_id === item.id).length, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    };
+    setComments((all) => [...all, row]);
+    track(supabase.from("item_comments").insert(row));
+    if (lib && ["deficiency", "safety"].includes(lib.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+  };
+  const removeComment = (id: string) => {
+    setComments((all) => all.filter((c) => c.id !== id));
+    track(supabase.from("item_comments").delete().eq("id", id));
+  };
+
+  const uploadPhotos = async (item: Tables<"report_items">, files: FileList | null) => {
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      const id = uuid();
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const kind: Enums<"media_kind"> = file.type.startsWith("video") ? "video" : "photo";
+      const path = `${data.companyId}/${data.inspectionId}/${id}.${ext}`;
+      const local: Media = {
+        id, company_id: data.companyId, inspection_id: data.inspectionId, report_item_id: item.id, item_comment_id: null, kind,
+        storage_path: path, device_path: null, upload_state: "uploading", width: null, height: null, duration_ms: null, caption: null,
+        annotations: null, taken_at: new Date(file.lastModified).toISOString(), sort_order: media.filter((m) => m.report_item_id === item.id).length,
+        created_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), url: URL.createObjectURL(file),
+      };
+      setMedia((all) => [...all, local]);
+      setSaving((n) => n + 1);
+      const up = await supabase.storage.from("inspection-media").upload(path, file, { contentType: file.type, upsert: false });
+      const { url, ...row } = local;
+      void url;
+      const ins = up.error ? { error: up.error } : await supabase.from("media").insert({ ...row, upload_state: "uploaded" });
+      setSaving((n) => n - 1);
+      if (ins.error) {
+        setError(ins.error.message);
+        setMedia((all) => all.map((m) => (m.id === id ? { ...m, upload_state: "failed" } : m)));
+      } else {
+        setMedia((all) => all.map((m) => (m.id === id ? { ...m, upload_state: "uploaded" } : m)));
+      }
+    }
+  };
+  const removePhoto = (m: Media) => {
+    setMedia((all) => all.filter((x) => x.id !== m.id));
+    track(supabase.from("media").delete().eq("id", m.id));
+    if (m.storage_path) supabase.storage.from("inspection-media").remove([m.storage_path]);
+  };
+
+  const section = data.sections.find((s) => s.id === sectionId);
+  const sectionItems = items.filter((i) => i.section_id === sectionId);
+  const progress = (sid: string) => {
+    const its = items.filter((i) => i.section_id === sid);
+    return `${its.filter((i) => i.rating).length}/${its.length}`;
+  };
+  const defects = comments.filter((c) => ["deficiency", "safety", "recommendation"].includes(c.severity)).length;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+      <aside className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+        <nav className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          {data.sections.map((s) => (
+            <button key={s.id} type="button" onClick={() => setSectionId(s.id)}
+              className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm ${s.id === sectionId ? "bg-slate-900 text-white" : "hover:bg-slate-50"}`}>
+              <span className="truncate">{s.name}</span><span className="text-xs opacity-70">{progress(s.id)}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+          <p className="text-slate-600">{defects} items for the summary · {media.length} photos</p>
+          <p className="mt-1 text-xs text-slate-500">{saving > 0 ? "Saving…" : "All changes saved"}</p>
+          {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+          <div className="mt-3 flex flex-col gap-2">
+            <a href={`/r/${publicToken}/report?preview=1`} target="_blank" className="text-center text-sm text-slate-700 underline">Preview report</a>
+            <Button disabled={publishing || saving > 0} onClick={() => startPublish(async () => {
+              const res = await publishReport(data.inspectionId, data.report.id);
+              if (res.error) setError(res.error); else setPublished(new Date().toISOString());
+            })}>{published ? "Re-publish" : "Publish report"}</Button>
+            {published && <p className="text-xs text-emerald-700">Published. The client gets it once the agreement is signed and paid.</p>}
+          </div>
+        </div>
+      </aside>
+
+      <section className="space-y-4">
+        {section?.description && <p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">{section.description}</p>}
+        {sectionItems.map((item) => {
+          const itemComments = comments.filter((c) => c.report_item_id === item.id);
+          const itemMedia = media.filter((m) => m.report_item_id === item.id);
+          const lib = data.library.filter((l) => l.template_item_id === item.template_item_id || !l.template_item_id);
+          const fields = item.template_item_id ? data.infoFields[item.template_item_id] ?? [] : [];
+          const info = (item.info_values ?? {}) as Record<string, string>;
+          return (
+            <article key={item.id} className="rounded-lg border border-slate-200 bg-white p-4">
+              <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">{item.name}</h3>
+                <div className="flex flex-wrap gap-1">
+                  {RATINGS.map((r) => (
+                    <button key={r.value} type="button" onClick={() => updateItem(item.id, { rating: item.rating === r.value ? null : r.value })}
+                      className={`rounded-full px-2.5 py-1 text-xs ${item.rating === r.value ? r.style : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{r.label}</button>
+                  ))}
+                </div>
+              </header>
+
+              {fields.length > 0 && (
+                <div className="mb-3 grid gap-2 sm:grid-cols-3">
+                  {fields.map((f) => (
+                    <label key={f.label} className="text-xs text-slate-600">{f.label}
+                      {f.options.length ? (
+                        <Select value={info[f.label] ?? ""} className="mt-1 py-1.5" onChange={(e) => updateItem(item.id, { info_values: { ...info, [f.label]: e.target.value } })}>
+                          <option value="">—</option>{f.options.map((o) => <option key={o}>{o}</option>)}
+                        </Select>
+                      ) : (
+                        <Input value={info[f.label] ?? ""} className="mt-1 py-1.5" onChange={(e) => updateItem(item.id, { info_values: { ...info, [f.label]: e.target.value } }, true)} />
+                      )}
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {itemComments.map((c) => (
+                  <div key={c.id} className="rounded-md border border-slate-200 p-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <Input value={c.title} onChange={(e) => updateComment(c.id, { title: e.target.value }, true)} className="max-w-xs py-1 font-medium" />
+                      <Select value={c.severity} onChange={(e) => updateComment(c.id, { severity: e.target.value as Enums<"comment_severity"> })} className="w-40 py-1">
+                        {Object.entries(SEVERITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                      </Select>
+                      <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={c.in_summary} onChange={(e) => updateComment(c.id, { in_summary: e.target.checked })} /> Summary</label>
+                      <Input placeholder="Location" value={c.location ?? ""} onChange={(e) => updateComment(c.id, { location: e.target.value || null }, true)} className="w-36 py-1" />
+                      <button type="button" onClick={() => removeComment(c.id)} className="ml-auto text-xs text-slate-500 hover:text-rose-600">Remove</button>
+                    </div>
+                    <Textarea value={c.body} onChange={(e) => updateComment(c.id, { body: e.target.value }, true)} rows={3} />
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Select value="" onChange={(e) => {
+                  const l = lib.find((x) => x.id === e.target.value);
+                  if (e.target.value === "__custom") addComment(item); else if (l) addComment(item, l);
+                }} className="w-auto py-1.5 text-xs">
+                  <option value="">+ Add comment…</option>
+                  {lib.map((l) => <option key={l.id} value={l.id}>[{SEVERITY[l.severity]?.label}] {l.title}</option>)}
+                  <option value="__custom">Custom comment</option>
+                </Select>
+                <label className="cursor-pointer rounded-md border border-slate-300 px-3 py-1.5 text-xs hover:bg-slate-50">
+                  + Photos<input type="file" accept="image/*,video/*" multiple capture="environment" className="hidden" onChange={(e) => { uploadPhotos(item, e.target.files); e.target.value = ""; }} />
+                </label>
+                <Input placeholder="Notes" value={item.notes ?? ""} onChange={(e) => updateItem(item.id, { notes: e.target.value || null }, true)} className="flex-1 py-1.5 text-xs" />
+              </div>
+
+              {itemMedia.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {itemMedia.map((m) => (
+                    <div key={m.id} className="group relative h-24 w-32 overflow-hidden rounded-md bg-slate-100">
+                      {m.url && (m.kind === "video"
+                        ? <video src={m.url} className="h-full w-full object-cover" />
+                        // eslint-disable-next-line @next/next/no-img-element
+                        : <img src={m.url} alt="" className="h-full w-full object-cover" />)}
+                      {m.upload_state !== "uploaded" && <Badge className="absolute left-1 top-1 bg-white/90 text-slate-700">{m.upload_state}</Badge>}
+                      <button type="button" onClick={() => removePhoto(m)} className="absolute right-1 top-1 hidden rounded bg-white/90 px-1 text-xs group-hover:block">✕</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </section>
+    </div>
+  );
+}
