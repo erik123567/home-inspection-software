@@ -94,6 +94,16 @@ export default async function SettingsPage() {
                     </Field>
                     <Field label="License #"><Input name="license_number" defaultValue={m.license_number ?? ""} /></Field>
                     <Field label="Color"><Input type="color" name="color" defaultValue={m.color} className="h-9 p-1" /></Field>
+                    {me.role === "owner" && m.role !== "office" && (
+                      <Field label="Pay" hint="Used by the pay report.">
+                        <div className="flex gap-1">
+                          <Select name="pay_type" defaultValue={m.pay_type} className="w-28">
+                            <option value="none">Not tracked</option><option value="percent">% of fee</option><option value="flat">$ per job</option>
+                          </Select>
+                          <Input name="pay_value" inputMode="decimal" defaultValue={String(m.pay_value)} className="w-20" />
+                        </div>
+                      </Field>
+                    )}
                     <Field label="Max jobs/day"><Input name="max_per_day" defaultValue={mine[0]?.max_inspections ?? ""} placeholder="No limit" /></Field>
                   </div>
                   {m.role !== "office" && (

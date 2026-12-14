@@ -34,13 +34,19 @@ export async function saveMember(form: FormData) {
   const isOwner = me.role === "owner";
   if (!isOwner && memberId !== me.id) return;
 
-  const patch: { display_name?: string; phone?: string | null; license_number?: string | null; color?: string; role?: "owner" | "office" | "inspector" } = {
+  const patch: { display_name?: string; phone?: string | null; license_number?: string | null; color?: string; role?: "owner" | "office" | "inspector"; pay_type?: string; pay_value?: number } = {
     display_name: String(form.get("display_name") ?? "").trim() || undefined,
     phone: str(form.get("phone")), license_number: str(form.get("license_number")),
     color: str(form.get("color")) ?? undefined,
   };
   const role = String(form.get("role") ?? "");
   if (isOwner && memberId !== me.id && ["owner", "office", "inspector"].includes(role)) patch.role = role as "inspector";
+  const payType = String(form.get("pay_type") ?? "");
+  if (isOwner && ["none", "percent", "flat"].includes(payType)) {
+    const v = Number(String(form.get("pay_value") ?? "0").replace(/[$,%\s]/g, ""));
+    patch.pay_type = payType;
+    patch.pay_value = Number.isFinite(v) && v >= 0 ? Math.min(v, payType === "percent" ? 100 : 100000) : 0;
+  }
   if (isOwner) await supabase.from("company_members").update(patch).eq("id", memberId);
 
   // Working hours (owner/office can edit anyone's; RLS enforces)

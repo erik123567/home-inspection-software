@@ -233,14 +233,14 @@ isOneToOne: false
                   ]
                 },"company_members": {
                   Row: {
-                    "calendar_token": string,"color": string,"company_id": string,"created_at": string,"display_name": string,"email": string | null,"id": string,"is_active": boolean,"license_number": string | null,"phone": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string,"user_id": string
+                    "calendar_token": string,"color": string,"company_id": string,"created_at": string,"display_name": string,"email": string | null,"id": string,"is_active": boolean,"license_number": string | null,"pay_type": string,"pay_value": number,"phone": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "calendar_token"?: string,"color"?: string,"company_id": string,"created_at"?: string,"display_name": string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id": string
+                    "calendar_token"?: string,"color"?: string,"company_id": string,"created_at"?: string,"display_name": string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"pay_type"?: string,"pay_value"?: number,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "calendar_token"?: string,"color"?: string,"company_id"?: string,"created_at"?: string,"display_name"?: string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id"?: string
+                    "calendar_token"?: string,"color"?: string,"company_id"?: string,"created_at"?: string,"display_name"?: string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"pay_type"?: string,"pay_value"?: number,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
