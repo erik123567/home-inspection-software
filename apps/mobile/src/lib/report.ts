@@ -1,0 +1,77 @@
+import { db } from "./powersync/db";
+import { nowIso, uuid } from "./ids";
+import { supabase, WEB_URL } from "./supabase";
+
+/**
+ * Creates the report on the phone from the synced template (works offline).
+ * Mirrors public.start_report() on the server.
+ */
+export async function startReportLocally(inspectionId: string): Promise<string> {
+  const existing = await db.getOptional<{ id: string }>("SELECT id FROM reports WHERE inspection_id = ?", [inspectionId]);
+  if (existing) return existing.id;
+  const insp = await db.get<{ company_id: string }>("SELECT company_id FROM inspections WHERE id = ?", [inspectionId]);
+  const tmpl =
+    (await db.getOptional<{ id: string; version: number }>(
+      `SELECT t.id, t.version FROM inspection_services isv JOIN services s ON s.id = isv.service_id JOIN templates t ON t.id = s.template_id
+       WHERE isv.inspection_id = ? ORDER BY s.kind, s.sort_order LIMIT 1`, [inspectionId])) ??
+    (await db.getOptional<{ id: string; version: number }>("SELECT id, version FROM templates WHERE company_id = ? AND is_active = 1 ORDER BY created_at LIMIT 1", [insp.company_id]));
+
+  const reportId = uuid();
+  const cid = insp.company_id;
+  await db.writeTransaction(async (tx) => {
+    await tx.execute("INSERT INTO reports (id, company_id, inspection_id, template_id, template_version, title, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'Home Inspection Report', 1, ?, ?)",
+      [reportId, cid, inspectionId, tmpl?.id ?? null, tmpl?.version ?? null, nowIso(), nowIso()]);
+    if (!tmpl) return;
+    const sections = await tx.getAll<{ id: string; name: string; description: string | null; sort_order: number }>("SELECT * FROM template_sections WHERE template_id = ? ORDER BY sort_order", [tmpl.id]);
+    for (const s of sections) {
+      const sid = uuid();
+      await tx.execute("INSERT INTO report_sections (id, company_id, report_id, template_section_id, name, description, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [sid, cid, reportId, s.id, s.name, s.description, s.sort_order]);
+      const items = await tx.getAll<{ id: string; name: string; sort_order: number }>("SELECT id, name, sort_order FROM template_items WHERE section_id = ? ORDER BY sort_order", [s.id]);
+      for (const it of items) {
+        const iid = uuid();
+        await tx.execute("INSERT INTO report_items (id, company_id, report_id, section_id, template_item_id, name, info_values, sort_order) VALUES (?, ?, ?, ?, ?, ?, '{}', ?)",
+          [iid, cid, reportId, sid, it.id, it.name, it.sort_order]);
+        const defaults = await tx.getAll<{ id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; sort_order: number }>(
+          "SELECT * FROM comments_library WHERE template_item_id = ? AND is_default = 1", [it.id]);
+        for (const c of defaults) {
+          await tx.execute(`INSERT INTO item_comments (id, company_id, report_id, report_item_id, library_comment_id, title, body, severity, in_summary, cost_low_cents, cost_high_cents, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, [uuid(), cid, reportId, iid, c.id, c.title, c.body, c.severity, c.cost_low_cents, c.cost_high_cents, c.sort_order]);
+        }
+      }
+    }
+    await tx.execute("UPDATE inspections SET status = 'in_progress' WHERE id = ? AND status IN ('requested', 'confirmed')", [inspectionId]);
+  });
+  return reportId;
+}
+
+export async function addLibraryComment(reportId: string, reportItemId: string, companyId: string, lib: { id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null } | null) {
+  const n = await db.get<{ n: number }>("SELECT count(*) AS n FROM item_comments WHERE report_item_id = ?", [reportItemId]);
+  const severe = lib && ["deficiency", "safety"].includes(lib.severity);
+  await db.execute(`INSERT INTO item_comments (id, company_id, report_id, report_item_id, library_comment_id, title, body, severity, in_summary, cost_low_cents, cost_high_cents, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [uuid(), companyId, reportId, reportItemId, lib?.id ?? null, lib?.title ?? "Comment", lib?.body ?? "", lib?.severity ?? "info", severe ? 1 : 0, lib?.cost_low_cents ?? null, lib?.cost_high_cents ?? null, n.n]);
+  if (severe) await db.execute("UPDATE report_items SET rating = 'deficient' WHERE id = ?", [reportItemId]);
+}
+
+/** Publishing needs a connection: waits for local changes to upload, then calls the server. */
+export async function publishReport(reportId: string, inspectionId: string): Promise<{ error?: string }> {
+  const pending = await db.getUploadQueueStats();
+  if (pending.count > 0) return { error: `Still uploading ${pending.count} change${pending.count === 1 ? "" : "s"}. Try again when you have signal.` };
+  const media = await db.get<{ n: number }>("SELECT count(*) AS n FROM media m JOIN reports r ON r.inspection_id = m.inspection_id WHERE r.id = ? AND m.upload_state <> 'uploaded'", [reportId]);
+  if (media.n > 0) return { error: `${media.n} photo${media.n === 1 ? " is" : "s are"} still uploading.` };
+  if (!WEB_URL) {
+    const { error } = await supabase.rpc("publish_report", { p_report_id: reportId });
+    return error ? { error: error.message } : {};
+  }
+  // Through the web app so the client and agent get their "report ready" messages.
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(`${WEB_URL}/api/reports/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify({ reportId, inspectionId }),
+  }).catch(() => null);
+  if (!res) return { error: "No connection." };
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  return res.ok ? {} : { error: body.error ?? `Publish failed (${res.status})` };
+}

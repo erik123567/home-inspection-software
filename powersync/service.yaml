@@ -1,0 +1,25 @@
+# Self-hosted PowerSync service config (for local development, or if you leave PowerSync Cloud).
+# With PowerSync Cloud you only upload sync-config.yaml and set Supabase auth in their dashboard.
+telemetry:
+  disable_telemetry_sharing: true
+
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      sslmode: disable
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_URI
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: sync-config.yaml
+
+client_auth:
+  supabase: true
+  jwks_uri: !env PS_JWKS_URI
+  audience: ["authenticated"]
