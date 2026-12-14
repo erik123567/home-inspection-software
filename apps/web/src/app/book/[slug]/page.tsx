@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BookingWizard } from "./booking-wizard";
+import { EmbedHeight } from "./embed-height";
 
 export async function generateMetadata({ params }: PageProps<"/book/[slug]">) {
   const { slug } = await params;
@@ -8,8 +9,9 @@ export async function generateMetadata({ params }: PageProps<"/book/[slug]">) {
   return { title: data ? `Book an inspection with ${data.name}` : "Book an inspection" };
 }
 
-export default async function BookPage({ params }: PageProps<"/book/[slug]">) {
+export default async function BookPage({ params, searchParams }: PageProps<"/book/[slug]">) {
   const { slug } = await params;
+  const embed = (await searchParams).embed === "1";
   const db = createAdminClient();
   const { data: company } = await db.from("companies").select("id, name, phone, email, state_code, timezone, booking_enabled").eq("slug", slug).maybeSingle();
   if (!company || !company.booking_enabled) notFound();
@@ -17,8 +19,9 @@ export default async function BookPage({ params }: PageProps<"/book/[slug]">) {
     .eq("company_id", company.id).eq("is_active", true).eq("show_online", true).order("kind").order("sort_order");
 
   return (
-    <main className="mx-auto max-w-3xl p-4 sm:p-8">
-      <header className="mb-6">
+    <main className={embed ? "mx-auto max-w-3xl p-2" : "mx-auto max-w-3xl p-4 sm:p-8"}>
+      {embed && <EmbedHeight />}
+      <header className={embed ? "mb-4" : "mb-6"}>
         <h1 className="text-2xl font-semibold">{company.name}</h1>
         <p className="text-sm text-slate-500">Book a home inspection online. {company.phone && <>Questions? Call <a className="underline" href={`tel:${company.phone}`}>{company.phone}</a>.</>}</p>
       </header>

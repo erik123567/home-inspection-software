@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { reportAccess } from "@/lib/report-access";
 import { loadReport } from "@/lib/report-data";
 import { ReportView } from "@/components/report-view";
+import { ReportQa } from "@/components/report-qa";
+import { qaEnabled } from "@/lib/report-qa";
+import { askClientReport } from "./actions";
 
 export const metadata = { title: "Inspection report", robots: { index: false } };
 
@@ -32,6 +35,9 @@ export default async function PublicReport({ params, searchParams }: PageProps<"
         </div>
       )}
       <ReportView data={data} print={print} />
+      {!print && await qaEnabled(access.inspectionId) && (
+        <ReportQa ask={askClientReport.bind(null, token)} inspectorName={data.inspection.inspection_inspectors[0]?.company_members?.display_name} />
+      )}
     </main>
   );
 }

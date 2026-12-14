@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { addLibraryComment, decideSuggestion, type AiSuggestion } from "@/lib/report";
+import { addLibraryComment, decideSuggestion, readDataPlate, reviseComment, type AiSuggestion } from "@/lib/report";
 import { deleteMedia, saveMedia } from "@/lib/media";
 import { nowIso, uuid } from "@/lib/ids";
 import { Button, Chip, Field, colors, s, SEVERITY } from "@/components/ui";
@@ -124,9 +124,16 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
             </View>
             <Pressable onPress={() => db.execute("DELETE FROM item_comments WHERE id = ?", [c.id])}><Text style={s.muted}>Remove</Text></Pressable>
           </View>
-          <Field defaultValue={c.title} onEndEditing={(e) => db.execute("UPDATE item_comments SET title = ? WHERE id = ?", [e.nativeEvent.text, c.id])} style={{ fontWeight: "600" }} />
-          <Field defaultValue={c.body} multiline onEndEditing={(e) => db.execute("UPDATE item_comments SET body = ? WHERE id = ?", [e.nativeEvent.text, c.id])} />
-          <Field placeholder="Location (e.g. NE corner)" defaultValue={c.location ?? ""} onEndEditing={(e) => db.execute("UPDATE item_comments SET location = ? WHERE id = ?", [e.nativeEvent.text || null, c.id])} />
+          <Field key={`t${c.title}`} defaultValue={c.title} onEndEditing={(e) => db.execute("UPDATE item_comments SET title = ? WHERE id = ?", [e.nativeEvent.text, c.id])} style={{ fontWeight: "600" }} />
+          <Field key={`b${c.body}`} defaultValue={c.body} multiline onEndEditing={(e) => db.execute("UPDATE item_comments SET body = ? WHERE id = ?", [e.nativeEvent.text, c.id])} />
+          <Field key={`l${c.location}`} placeholder="Location (e.g. NE corner)" defaultValue={c.location ?? ""} onEndEditing={(e) => db.execute("UPDATE item_comments SET location = ? WHERE id = ?", [e.nativeEvent.text || null, c.id])} />
+          <Field key={`r${c.body}${c.severity}`} placeholder="✨ Change it: tap the mic on the keyboard and say what to change" returnKeyType="send" blurOnSubmit
+            onSubmitEditing={async (e) => {
+              const text = e.nativeEvent.text.trim();
+              if (!text) return;
+              const r = await reviseComment(c, text, item.name);
+              if (r.error) Alert.alert("Couldn't change it", r.error);
+            }} style={{ fontSize: 13 }} />
         </View>
       ))}
 
@@ -158,7 +165,14 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
       {media.length > 0 && (
         <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
           {media.map((m) => (
-            <Pressable key={m.id} onLongPress={() => Alert.alert("Delete?", undefined, [{ text: "Cancel" }, { text: "Delete", style: "destructive", onPress: () => deleteMedia(m.id) }])}>
+            <Pressable key={m.id} onLongPress={() => Alert.alert(m.kind === "photo" ? "Photo" : "Delete?", undefined, [
+              ...(m.kind === "photo" ? [{ text: "🔎 Read data plate", onPress: async () => {
+                const r = await readDataPlate(m, m.report_item_id);
+                Alert.alert(r.error ? "Couldn't read it" : "Added", r.error ?? `${r.title}${r.recallsChecked ? "" : "\n\nRecalls weren't checked (the recall database didn't answer)."}`);
+              } }] : []),
+              { text: "Delete", style: "destructive" as const, onPress: () => deleteMedia(m.id) },
+              { text: "Cancel", style: "cancel" as const },
+            ])}>
               {m.kind === "photo" && m.device_path
                 ? <Image source={{ uri: m.device_path }} style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0" }} />
                 : <View style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0", alignItems: "center", justifyContent: "center" }}><Text style={s.muted}>{m.kind === "audio" ? "🎙 Voice" : "🎬 Video"}</Text></View>}

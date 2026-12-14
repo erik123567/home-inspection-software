@@ -8,6 +8,7 @@ const items = [
   { href: "/inspections", label: "Inspections" },
   { href: "/contacts", label: "Clients & agents" },
   { href: "/agencies", label: "Agencies" },
+  { href: "/reports", label: "Reports", office: true },
   { href: "/services", label: "Services & pricing", office: true },
   { href: "/templates", label: "Templates", office: true },
   { href: "/settings", label: "Settings", office: true },

@@ -5,7 +5,10 @@ import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
 import { checkReport, type CheckIssue } from "@his/shared";
 import type { ReviewIssue } from "@/lib/ai/review";
-import { proofreadReport, publishReport, suggestComments } from "./actions";
+import { PhotoMarkup } from "./photo-markup";
+import { MarkupLayer } from "@/components/annotated-photo";
+import { parseAnnotations } from "@his/shared";
+import { proofreadReport, publishReport, readPlateFromPhoto, reviseCommentText, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
 export type EditorData = {
@@ -87,6 +90,20 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
     setComments((all) => [...all, row]);
     track(supabase.from("item_comments").insert(row));
     if (["deficiency", "safety"].includes(row.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+  };
+
+  // Data plate: read the photo, add the equipment details (and any recall) as a comment.
+  const [plateBusy, setPlateBusy] = useState<string | null>(null);
+  const [marking, setMarking] = useState<Media | null>(null);
+  const readPlate = async (item: Tables<"report_items">, m: Media) => {
+    setPlateBusy(m.id); setError(null);
+    const r = await readPlateFromPhoto(m.id);
+    setPlateBusy(null);
+    if (r.error || !r.comment) return setError(r.error ?? "Couldn't read the plate.");
+    addComment(item, undefined, { title: r.comment.title, body: r.comment.body, severity: r.comment.severity, in_summary: r.comment.severity !== "info" });
+    setMedia((all) => all.map((x) => (x.id === m.id ? { ...x, caption: r.comment!.caption } : x)));
+    track(supabase.from("media").update({ caption: r.comment.caption }).eq("id", m.id));
+    if (r.recallCheck === "unavailable") setError("Added the data plate details. The recall database didn't answer, so recalls weren't checked.");
   };
 
   // AI suggestions: accepting adds the comment (library wording, or the drafted wording) to the item.
@@ -254,6 +271,13 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                       <button type="button" onClick={() => removeComment(c.id)} className="ml-auto text-xs text-slate-500 hover:text-rose-600">Remove</button>
                     </div>
                     <Textarea value={c.body} onChange={(e) => updateComment(c.id, { body: e.target.value }, true)} rows={3} />
+                    {data.aiEnabled && <ReviseBox onRevise={async (instruction) => {
+                      const r = await reviseCommentText(c.id, instruction);
+                      if (!r.revised) return r.error ?? "Couldn't make that change.";
+                      const { changed, ...fields } = r.revised;
+                      updateComment(c.id, { ...fields, in_summary: ["deficiency", "safety"].includes(fields.severity) ? true : c.in_summary });
+                      return `Done: ${changed}`;
+                    }} />}
                   </div>
                 ))}
               </div>
@@ -301,10 +325,19 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                         ? <audio src={m.url} controls className="absolute inset-x-1 bottom-1 w-[calc(100%-0.5rem)]" />
                         : m.kind === "video"
                         ? <video src={m.url} className="h-full w-full object-cover" />
-                        // eslint-disable-next-line @next/next/no-img-element
-                        : <img src={m.url} alt="" className="h-full w-full object-cover" />)}
+                        : <button type="button" onClick={() => setMarking(m)} className="block h-full w-full" aria-label="Mark up photo" title="Mark up and caption">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={m.url} alt={m.caption ?? ""} className="h-full w-full object-cover" />
+                            {(() => { const a = parseAnnotations(m.annotations); return a?.shapes.length ? <MarkupLayer shapes={a.shapes} aspect={a.aspect} className="pointer-events-none absolute inset-0 h-full w-full" /> : null; })()}
+                          </button>)}
                       {m.upload_state !== "uploaded" && <Badge className="absolute left-1 top-1 bg-white/90 text-slate-700">{m.upload_state}</Badge>}
                       <button type="button" onClick={() => removePhoto(m)} className="absolute right-1 top-1 hidden rounded bg-white/90 px-1 text-xs group-hover:block">✕</button>
+                      {data.aiEnabled && m.kind === "photo" && m.upload_state === "uploaded" && (
+                        <button type="button" onClick={() => readPlate(item, m)} disabled={plateBusy === m.id}
+                          className={`absolute inset-x-1 bottom-1 rounded bg-white/90 px-1 py-0.5 text-[11px] ${plateBusy === m.id ? "block" : "hidden group-hover:block"}`}>
+                          {plateBusy === m.id ? "Reading…" : "🔎 Read data plate"}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -313,6 +346,11 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
           );
         })}
       </section>
+      {marking?.url && (
+        <PhotoMarkup media={{ id: marking.id, url: marking.url, caption: marking.caption, annotations: marking.annotations }} aiEnabled={data.aiEnabled}
+          onClose={() => setMarking(null)}
+          onSaved={(caption, annotations) => { setMedia((all) => all.map((x) => (x.id === marking.id ? { ...x, caption, annotations: annotations as never } : x))); setMarking(null); }} />
+      )}
     </div>
   );
 }
@@ -422,5 +460,27 @@ function CheckPanel({ issues, aiEnabled, reportId, published, onJump, onClose, o
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Change this comment": type or dictate an instruction; the comment is rewritten in place. */
+function ReviseBox({ onRevise }: { onRevise: (instruction: string) => Promise<string> }) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (!text.trim()) return;
+    setBusy(true); setNote(null);
+    const msg = await onRevise(text);
+    setBusy(false); setNote(msg);
+    if (msg.startsWith("Done")) setText("");
+  };
+  return (
+    <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="✨ Change this comment, e.g. “make it a safety issue, it’s by the dryer”"
+        aria-label="Change this comment" className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1 text-xs" />
+      <button disabled={busy || !text.trim()} className="rounded-md px-2 py-1 text-xs ring-1 ring-slate-300 disabled:opacity-40">{busy ? "Changing…" : "Apply"}</button>
+      {note && <span className="w-full text-xs text-slate-500">{note}</span>}
+    </form>
   );
 }

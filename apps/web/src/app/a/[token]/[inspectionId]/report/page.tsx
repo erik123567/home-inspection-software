@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { agentInspection } from "@/lib/agent-portal";
 import { loadReport } from "@/lib/report-data";
 import { ReportView } from "@/components/report-view";
+import { ReportQa } from "@/components/report-qa";
+import { qaEnabled } from "@/lib/report-qa";
+import { askAgentReport } from "./actions";
 
 export const metadata = { title: "Inspection report", robots: { index: false } };
 
@@ -22,6 +25,7 @@ export default async function AgentReport({ params }: PageProps<"/a/[token]/[ins
         </div>
       </div>
       <ReportView data={data} />
+      {await qaEnabled(inspectionId) && <ReportQa ask={askAgentReport.bind(null, token, inspectionId)} inspectorName={data.inspection.inspection_inspectors[0]?.company_members?.display_name} />}
     </main>
   );
 }

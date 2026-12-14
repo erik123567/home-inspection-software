@@ -93,6 +93,25 @@ company requires it) the agreement is signed *and* the invoice is paid. See
   pending. On the web, "Proofread the report" also has Claude read the whole report for
   contradictions, unclear or overstated wording, missing "who should fix it", and typos.
 
+## Switching over, scheduling and the office
+
+- **CSV imports.** Clients & agents → Import CSV takes exports from ISN, Spectora or any spreadsheet. A template's "Import comments (CSV)" loads a comment library (section, item, title, comment, category, cost). Both show a preview with a dry run first and never duplicate.
+- **Drag to reschedule** on the week calendar. It warns about overlaps and time off and can send the "When the time changes" message. Reminders follow the new time.
+- **Calendar feed.** Settings → Your calendar feed gives each person a private iCalendar link (office staff can also get everyone's jobs).
+- **Review requests** go out 2 days after the inspection once a review link is set in Settings.
+- **Booking widget.** Settings has embed code for the booking form (iframe that sizes itself) and a "Book an inspection" button.
+- **Reports** (owners and office): booked and collected revenue, referring agents and agencies, services, booking sources, inspector pay (set per person in Settings), unpaid finished jobs, and a CSV export.
+
+## More AI in the report
+
+All of these use the same Anthropic key and the company's "AI comment suggestions" switch. Nothing AI writes is published without the inspector saving it, except the client Q&A answers, which only draw on the published report.
+
+- **Summary.** "Draft from findings" writes the overview at the top of the report; the inspector edits and saves it.
+- **Data plates.** Hover a photo on the web (or long-press it on the phone) → Read data plate. Brand, model, serial and age go into a comment. The age is decoded from the serial only when the brand's format is known. The model is checked against the CPSC recall database (saferproducts.gov, public, no key); a listed model turns the comment into a recommendation with the recall link. Matching is by model text, so treat it as a lead, not a verdict.
+- **Photo markup and captions.** Click a photo in the web editor to draw arrows, circles and labels and to get a suggested caption. The markup is drawn on the report and PDF.
+- **Change a comment by instruction.** Under each comment: "make it a safety issue, it's by the dryer". On the phone, use the keyboard's microphone.
+- **Ask about your report.** Clients and buyer's agents can ask questions on the report page. Answers come only from the report, link to the items used, decline legal or negotiation advice, are limited to 40 a day per inspection, and are listed on the inspection page. Turn it off in Settings.
+
 ## Accounts needed to go live
 
 Step-by-step setup: [docs/go-live.md](docs/go-live.md).

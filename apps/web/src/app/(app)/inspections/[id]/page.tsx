@@ -23,11 +23,12 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
   `).eq("id", id).maybeSingle();
   if (!i) notFound();
 
-  const [{ data: release }, { data: events }, { data: members }, { data: messages }] = await Promise.all([
+  const [{ data: release }, { data: events }, { data: members }, { data: messages }, { data: questions }] = await Promise.all([
     supabase.rpc("inspection_release_status", { iid: id }).maybeSingle(),
     supabase.from("events").select("*").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("company_members").select("id, display_name").eq("is_active", true).neq("role", "office").order("display_name"),
     supabase.from("messages").select("id, channel, to_address, subject, status, send_at, sent_at, error").eq("inspection_id", id).order("send_at", { ascending: false }),
+    supabase.from("report_questions").select("id, asked_by, question, answer, answerable, created_at").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
   ]);
 
   const p = i.properties!;
@@ -128,6 +129,19 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
             </Card>
           )}
 
+          {(questions ?? []).length > 0 && (
+            <Card title={`Questions about the report (${questions!.length})`}>
+              <ul className="space-y-3 text-sm">
+                {questions!.map((q) => (
+                  <li key={q.id}>
+                    <p className="font-medium">{q.question} <span className="text-xs font-normal text-slate-500">· {q.asked_by} · {formatDateTime(q.created_at, tz)}</span></p>
+                    <p className={q.answerable ? "text-slate-600" : "text-amber-700"}>{q.answerable ? "" : "Not in the report: "}{q.answer}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card title="Activity">
             <form action={addNote} className="mb-4 flex gap-2">
               <input type="hidden" name="id" value={i.id} />
@@ -171,6 +185,7 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
                     {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
                   </Select>
                 </Field>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" defaultChecked /> Tell the client and agent if the time changes</label>
                 <Button variant="secondary">Save schedule</Button>
               </form>
             </Card>

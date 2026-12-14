@@ -1,3 +1,4 @@
+import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
 
@@ -43,6 +44,12 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
 
       <section className="border-b border-slate-200 p-8 [break-after:page]">
         <h2 className="mb-4 text-xl font-semibold">Summary</h2>
+        {report.summary_note && (
+          <div className="mb-6 space-y-1 rounded-lg bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+            {report.summary_note.split("\n").map((line, k) => line.trim() ? <p key={k} className={/:$/.test(line.trim()) ? "pt-2 font-semibold" : line.startsWith("•") ? "pl-3 -indent-3" : ""}>{line}</p> : null)}
+          </div>
+        )}
+        {summary.length > 0 && report.summary_note && <h3 className="mb-3 font-semibold">Significant items</h3>}
         {summary.length === 0 ? <p className="text-sm text-slate-600">No significant items were noted.</p> : (
           <ol className="space-y-3">
             {summary.map((s) => (
@@ -69,7 +76,7 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
               const photos = media.filter((m) => m.report_item_id === it.id && m.url);
               const info = Object.entries((it.info_values ?? {}) as Record<string, string>).filter(([, v]) => v);
               return (
-                <div key={it.id} className="[break-inside:avoid-page]">
+                <div key={it.id} id={`item-${it.id}`} className="scroll-mt-14 [break-inside:avoid-page]">
                   <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-1">
                     <h3 className="font-semibold">{it.name}</h3>
                     <span className={`text-xs ${it.rating === "deficient" ? "font-semibold text-rose-700" : "text-slate-500"}`}>{it.rating ? RATING[it.rating] : "Not rated"}</span>
@@ -99,13 +106,12 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
   );
 }
 
-function Photos({ photos }: { photos: { id: string; url: string | null; kind: string; caption: string | null }[] }) {
+function Photos({ photos }: { photos: { id: string; url: string | null; kind: string; caption: string | null; annotations: unknown }[] }) {
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
       {photos.map((p) => p.kind === "video"
         ? <video key={p.id} src={p.url!} controls className="aspect-[4/3] w-full rounded object-cover print:hidden" />
-        // eslint-disable-next-line @next/next/no-img-element
-        : <figure key={p.id} className="[break-inside:avoid]"><img src={p.url!} alt={p.caption ?? ""} className="aspect-[4/3] w-full rounded object-cover" />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
+        : <figure key={p.id} className="[break-inside:avoid]"><AnnotatedPhoto url={p.url!} annotations={p.annotations} alt={p.caption ?? ""} />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
     </div>
   );
 }
