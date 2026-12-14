@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useStatus } from "@powersync/react";
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Pressable, Text, View } from "react-native";
 import { publishReport, reportIssues } from "@/lib/report";
 import { Button, colors, s } from "@/components/ui";
@@ -16,6 +16,7 @@ export default function ReportScreen() {
        (SELECT count(*) FROM item_comments c JOIN report_items i ON i.id = c.report_item_id WHERE i.section_id = s.id AND c.severity IN ('deficiency', 'safety')) AS defects
      FROM report_sections s WHERE s.report_id = ? ORDER BY s.sort_order`, [report?.id ?? ""]).data;
   const [busy, setBusy] = useState(false);
+  const pending = useQuery<{ n: number }>("SELECT count(*) AS n FROM ai_suggestions WHERE inspection_id = ? AND capture_session_id IS NOT NULL AND decision = 'pending'", [id]).data[0]?.n ?? 0;
   if (!report) return null;
   const total = sections.reduce((t, x) => t + x.total, 0);
   const done = sections.reduce((t, x) => t + x.done, 0);
@@ -26,7 +27,16 @@ export default function ReportScreen() {
         data={sections}
         keyExtractor={(x) => x.id}
         contentContainerStyle={{ padding: 16, gap: 8 }}
-        ListHeaderComponent={<Text style={[s.muted, { marginBottom: 4 }]}>{done} of {total} items rated{report.published_at ? " · published" : ""}</Text>}
+        ListHeaderComponent={
+          <View style={{ gap: 8, marginBottom: 4 }}>
+            <View style={[s.row, { gap: 8 }]}>
+              <View style={{ flex: 1 }}><Button title="🎧 Hands-free" variant="secondary" onPress={() => router.push(`/inspection/${id}/handsfree`)} /></View>
+              <View style={{ flex: 1 }}><Button title="⚡ Rapid-fire" variant="secondary" onPress={() => router.push(`/inspection/${id}/rapid`)} /></View>
+            </View>
+            {pending > 0 && <Button title={`✨ Review ${pending} finding${pending === 1 ? "" : "s"}`} onPress={() => router.push(`/inspection/${id}/findings`)} />}
+            <Text style={s.muted}>{done} of {total} items rated{report.published_at ? " · published" : ""}</Text>
+          </View>
+        }
         renderItem={({ item }) => (
           <Link href={`/inspection/${id}/section/${item.id}`} asChild>
             <Pressable style={({ pressed }) => [s.card, s.row, { justifyContent: "space-between" }, pressed && { opacity: 0.7 }]}>

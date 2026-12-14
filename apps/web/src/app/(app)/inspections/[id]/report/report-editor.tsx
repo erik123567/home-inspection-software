@@ -88,8 +88,9 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
       ...extra,
     };
     setComments((all) => [...all, row]);
-    track(supabase.from("item_comments").insert(row));
+    const saved = track(supabase.from("item_comments").insert(row));
     if (["deficiency", "safety"].includes(row.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+    return { id: row.id, saved };
   };
 
   // Data plate: read the photo, add the equipment details (and any recall) as a comment.
@@ -107,22 +108,28 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
   };
 
   // AI suggestions: accepting adds the comment (library wording, or the drafted wording) to the item.
-  const decide = (sug: Tables<"ai_suggestions">, accept: boolean) => {
+  const decide = (sug: Tables<"ai_suggestions">, accept: boolean, itemId?: string) => {
+    const item = items.find((i) => i.id === (itemId ?? sug.report_item_id));
+    if (accept && !item) return;
     setSuggestions((all) => all.filter((x) => x.id !== sug.id));
-    track(supabase.from("ai_suggestions").update({ decision: accept ? "accepted" : "rejected", decided_at: new Date().toISOString() }).eq("id", sug.id));
-    if (!accept) return;
-    const item = items.find((i) => i.id === sug.report_item_id);
-    if (!item) return;
+    track(supabase.from("ai_suggestions").update({ decision: accept ? "accepted" : "rejected", decided_at: new Date().toISOString(), ...(item && item.id !== sug.report_item_id ? { report_item_id: item.id } : {}) }).eq("id", sug.id));
+    if (!accept || !item) return;
     const lib = data.library.find((l) => l.id === sug.library_comment_id);
     const severity = sug.severity ?? lib?.severity ?? "info";
-    addComment(item, lib, {
+    const added = addComment(item, lib, {
       title: sug.suggested_title ?? lib?.title ?? "Comment",
       body: sug.suggested_body ?? lib?.body ?? "",
       severity,
       location: sug.location,
       in_summary: ["deficiency", "safety"].includes(severity),
     });
+    // Photos from a hands-free or rapid-fire session move onto the item, under this comment.
+    if (sug.media_ids?.length) {
+      setMedia((all) => all.map((m) => (sug.media_ids.includes(m.id) ? { ...m, report_item_id: item.id, item_comment_id: added.id } : m)));
+      void added.saved.then(() => track(supabase.from("media").update({ report_item_id: item.id, item_comment_id: added.id }).in("id", sug.media_ids)));
+    }
   };
+  const unplaced = suggestions.filter((x) => !x.report_item_id || !items.some((i) => i.id === x.report_item_id));
   const removeComment = (id: string) => {
     setComments((all) => all.filter((c) => c.id !== id));
     track(supabase.from("item_comments").delete().eq("id", id));
@@ -221,6 +228,14 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
       )}
 
       <section className="space-y-4">
+        {unplaced.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <p className="mb-2 text-sm font-medium text-amber-900">✨ {unplaced.length} finding{unplaced.length === 1 ? "" : "s"} from your walk-through need an item</p>
+            <div className="space-y-2">
+              {unplaced.map((sug) => <UnplacedFinding key={sug.id} sug={sug} sections={data.sections} items={items} media={media} onDecide={(accept, itemId) => decide(sug, accept, itemId)} />)}
+            </div>
+          </div>
+        )}
         {section?.description && <p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">{section.description}</p>}
         {sectionItems.map((item) => {
           const itemSuggestions = suggestions.filter((x) => x.report_item_id === item.id);
@@ -482,5 +497,32 @@ function ReviseBox({ onRevise }: { onRevise: (instruction: string) => Promise<st
       <button disabled={busy || !text.trim()} className="rounded-md px-2 py-1 text-xs ring-1 ring-slate-300 disabled:opacity-40">{busy ? "Changing…" : "Apply"}</button>
       {note && <span className="w-full text-xs text-slate-500">{note}</span>}
     </form>
+  );
+}
+
+function UnplacedFinding({ sug, sections, items, media, onDecide }: {
+  sug: Tables<"ai_suggestions">; sections: { id: string; name: string }[]; items: Tables<"report_items">[];
+  media: { id: string; url: string | null }[]; onDecide: (accept: boolean, itemId?: string) => void;
+}) {
+  const [itemId, setItemId] = useState("");
+  const photos = media.filter((m) => sug.media_ids?.includes(m.id) && m.url);
+  return (
+    <div className="rounded-md bg-white p-3 text-sm ring-1 ring-amber-200">
+      <p className="font-medium">{sug.suggested_title}</p>
+      <p className="text-slate-600">{sug.suggested_body}</p>
+      {sug.said && <p className="mt-1 text-xs text-slate-500">You said: &ldquo;{sug.said}&rdquo;</p>}
+      {photos.length > 0 && <div className="mt-2 flex gap-1">{photos.map((p) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={p.id} src={p.url!} alt="" className="h-12 w-16 rounded object-cover" />
+      ))}</div>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <select value={itemId} onChange={(e) => setItemId(e.target.value)} aria-label="Item for this finding" className="rounded-md border border-slate-300 px-2 py-1 text-xs">
+          <option value="">Choose the item…</option>
+          {sections.map((sec) => <optgroup key={sec.id} label={sec.name}>{items.filter((i) => i.section_id === sec.id).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</optgroup>)}
+        </select>
+        <button type="button" disabled={!itemId} onClick={() => onDecide(true, itemId)} className="rounded-md bg-slate-900 px-2 py-1 text-xs text-white disabled:opacity-40">Add to report</button>
+        <button type="button" onClick={() => onDecide(false)} className="rounded-md px-2 py-1 text-xs ring-1 ring-slate-300">Dismiss</button>
+      </div>
+    </div>
   );
 }

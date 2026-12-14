@@ -50,16 +50,25 @@ const media = new Table({
   storage_path: column.text, device_path: column.text, upload_state: column.text, width: column.integer, height: column.integer,
   duration_ms: column.integer, caption: column.text, taken_at: column.text, sort_order: column.integer, created_at: column.text,
 }, { indexes: { item: ["report_item_id"], state: ["upload_state"] } });
-const voice_notes = new Table({ company_id: column.text, inspection_id: column.text, report_item_id: column.text, media_id: column.text, transcript: column.text, status: column.text, source: column.text, created_at: column.text });
+const voice_notes = new Table({
+  company_id: column.text, inspection_id: column.text, report_item_id: column.text, media_id: column.text, transcript: column.text, status: column.text, source: column.text, created_at: column.text,
+  capture_session_id: column.text, photo_id: column.text, started_at: column.text, duration_ms: column.integer,
+}, { indexes: { session: ["capture_session_id"] } });
+// A hands-free walk or a rapid-fire pass through the photos; its clips are voice_notes.
+const capture_sessions = new Table({
+  company_id: column.text, inspection_id: column.text, mode: column.text, status: column.text, error: column.text, findings: column.integer,
+  started_at: column.text, ended_at: column.text, created_at: column.text,
+}, { indexes: { inspection: ["inspection_id"] } });
 const ai_suggestions = new Table({
   company_id: column.text, inspection_id: column.text, voice_note_id: column.text, report_item_id: column.text, library_comment_id: column.text,
   suggested_title: column.text, suggested_body: column.text, severity: column.text, location: column.text, reason: column.text,
   confidence: column.real, decision: column.text, decided_at: column.text,
-}, { indexes: { item: ["report_item_id"] } });
+  capture_session_id: column.text, media_ids: column.text /* JSON array */, said: column.text,
+}, { indexes: { item: ["report_item_id"], session: ["capture_session_id"] } });
 
 export const AppSchema = new Schema({
   companies, company_members, properties, contacts, services, inspections, inspection_services, inspection_contacts, inspection_inspectors,
-  templates, template_sections, template_items, comments_library, reports, report_sections, report_items, item_comments, media, voice_notes, ai_suggestions,
+  templates, template_sections, template_items, comments_library, reports, report_sections, report_items, item_comments, media, voice_notes, ai_suggestions, capture_sessions,
 });
 export type LocalDB = (typeof AppSchema)["types"];
 
@@ -73,4 +82,5 @@ export const UPLOADABLE: Record<string, { booleans?: string[]; json?: string[] }
   media: {},
   voice_notes: {},
   ai_suggestions: {},
+  capture_sessions: {},
 };
