@@ -1,7 +1,9 @@
 "use server";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createCheckoutForToken } from "@/lib/payments";
 
 export async function signAgreement(_: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const token = String(form.get("token") ?? "");
@@ -35,4 +37,9 @@ export async function signAgreement(_: { error?: string }, form: FormData): Prom
   await db.from("events").insert({ company_id: insp.company_id, inspection_id: insp.id, type: "agreement.signed", actor_label: `${typed} (client)`, data: { ip } });
   revalidatePath(`/r/${token}`);
   return {};
+}
+
+export async function payOnline(form: FormData) {
+  const url = await createCheckoutForToken(String(form.get("token") ?? ""));
+  if (url) redirect(url);
 }

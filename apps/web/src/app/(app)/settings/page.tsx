@@ -1,5 +1,5 @@
 import { getContext } from "@/lib/session";
-import { Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Button, Card, Field, Input, LinkButton, PageHeader, Select } from "@/components/ui";
 import { addTimeOff, deleteTimeOff, saveCompany, saveMember } from "./actions";
 import { InviteForm } from "./invite-form";
 import { formatDateTime } from "@/lib/format";
@@ -18,7 +18,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" actions={isOffice ? <LinkButton variant="secondary" href="/settings/messages">Automated messages</LinkButton> : null} />
       <div className="space-y-6">
         {isOffice && (
           <Card title="Company and booking">

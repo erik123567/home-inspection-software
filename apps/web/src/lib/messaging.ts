@@ -1,0 +1,206 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Tables } from "@his/db";
+import { renderMergeFields } from "@his/shared";
+import { formatAddress, formatDateTime, fullName } from "./format";
+import { createAdminClient } from "./supabase/admin";
+
+type DB = SupabaseClient<Database>;
+type Trigger = Tables<"automations">["trigger"];
+
+// ---------------------------------------------------------------------------
+// Providers. Email via Resend or Postmark, SMS via Twilio. All plain HTTPS calls.
+// ---------------------------------------------------------------------------
+
+export function emailConfigured() {
+  return Boolean(process.env.RESEND_API_KEY || process.env.POSTMARK_SERVER_TOKEN) && Boolean(process.env.EMAIL_FROM);
+}
+export function smsConfigured() {
+  return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+}
+
+async function sendEmail(to: string, subject: string, text: string, replyTo?: string | null): Promise<string> {
+  const from = process.env.EMAIL_FROM!;
+  if (process.env.RESEND_API_KEY) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, text, reply_to: replyTo ?? undefined }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Resend ${res.status}: ${body.message ?? "send failed"}`);
+    return String(body.id ?? "");
+  }
+  const res = await fetch("https://api.postmarkapp.com/email", {
+    method: "POST",
+    headers: { "X-Postmark-Server-Token": process.env.POSTMARK_SERVER_TOKEN!, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ From: from, To: to, Subject: subject, TextBody: text, ReplyTo: replyTo ?? undefined, MessageStream: "outbound" }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Postmark ${res.status}: ${body.Message ?? "send failed"}`);
+  return String(body.MessageID ?? "");
+}
+
+async function sendSms(to: string, text: string): Promise<string> {
+  const sid = process.env.TWILIO_ACCOUNT_SID!;
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64"),
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ To: to, From: process.env.TWILIO_FROM_NUMBER!, Body: text }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Twilio ${res.status}: ${body.message ?? "send failed"}`);
+  return String(body.sid ?? "");
+}
+
+// ---------------------------------------------------------------------------
+// Enqueue: turn an automation + inspection into one message per recipient.
+// ---------------------------------------------------------------------------
+
+const ROLE_FOR_RECIPIENT: Record<string, string> = { client: "client", buyer_agent: "buyer_agent", listing_agent: "listing_agent" };
+
+const INSPECTION_FOR_MESSAGES = `
+  id, company_id, scheduled_start, status, public_token, published_at,
+  companies(name, timezone, email, phone),
+  properties(street, unit, city, state_code, postal_code),
+  inspection_contacts(role, contacts(id, first_name, last_name, email, phone, email_opt_in, sms_opt_in)),
+  inspection_inspectors(company_members(display_name, email, phone))
+` as const;
+
+async function loadInspection(db: DB, inspectionId: string) {
+  const { data } = await db.from("inspections").select(INSPECTION_FOR_MESSAGES).eq("id", inspectionId).maybeSingle();
+  return data;
+}
+type MsgInspection = NonNullable<Awaited<ReturnType<typeof loadInspection>>>;
+
+function mergeValues(i: MsgInspection) {
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  const tz = i.companies?.timezone ?? "America/New_York";
+  const client = i.inspection_contacts.find((c) => c.role === "client")?.contacts;
+  const agent = i.inspection_contacts.find((c) => c.role === "buyer_agent")?.contacts;
+  const inspector = i.inspection_inspectors[0]?.company_members;
+  return {
+    company_name: i.companies?.name,
+    company_phone: i.companies?.phone,
+    property_address: formatAddress(i.properties),
+    inspection_date: formatDateTime(i.scheduled_start, tz),
+    client_name: fullName(client),
+    client_first_name: client?.first_name,
+    agent_name: agent ? fullName(agent) : "",
+    inspector_name: inspector?.display_name,
+    client_portal_link: `${site}/r/${i.public_token}`,
+    report_link: `${site}/r/${i.public_token}`,
+  };
+}
+
+/** Queues the messages of every active automation with this trigger for one inspection. */
+export async function enqueueForTrigger(db: DB, inspectionId: string, trigger: Trigger, sendAt = new Date()) {
+  const i = await loadInspection(db, inspectionId);
+  if (!i) return 0;
+  const { data: automations } = await db.from("automations").select("*, message_templates(*)")
+    .eq("company_id", i.company_id).eq("trigger", trigger).eq("is_active", true);
+  let queued = 0;
+  for (const a of automations ?? []) queued += await enqueueAutomation(db, i, a, sendAt);
+  return queued;
+}
+
+async function enqueueAutomation(
+  db: DB, i: MsgInspection,
+  a: Tables<"automations"> & { message_templates: Tables<"message_templates"> | null },
+  sendAt: Date,
+) {
+  const tmpl = a.message_templates;
+  if (!tmpl) return 0;
+  const values = mergeValues(i);
+  const rows: Database["public"]["Tables"]["messages"]["Insert"][] = [];
+
+  for (const r of a.recipients) {
+    if (r === "inspector") {
+      const m = i.inspection_inspectors[0]?.company_members;
+      const to = tmpl.channel === "sms" ? m?.phone : m?.email;
+      if (to) rows.push({ company_id: i.company_id, inspection_id: i.id, automation_id: a.id, channel: tmpl.channel, to_address: to,
+        subject: tmpl.subject ? renderMergeFields(tmpl.subject, values) : null, body: renderMergeFields(tmpl.body, values), send_at: sendAt.toISOString() });
+      continue;
+    }
+    const role = ROLE_FOR_RECIPIENT[r];
+    for (const ic of i.inspection_contacts.filter((c) => c.role === role)) {
+      const c = ic.contacts;
+      if (!c) continue;
+      const to = tmpl.channel === "sms" ? (c.sms_opt_in ? c.phone : null) : (c.email_opt_in ? c.email : null);
+      if (!to) continue;
+      const personal = { ...values, recipient_first_name: c.first_name };
+      rows.push({ company_id: i.company_id, inspection_id: i.id, contact_id: c.id, automation_id: a.id, channel: tmpl.channel, to_address: to,
+        subject: tmpl.subject ? renderMergeFields(tmpl.subject, personal) : null, body: renderMergeFields(tmpl.body, personal), send_at: sendAt.toISOString() });
+    }
+  }
+  if (!rows.length) return 0;
+  // The unique index on (automation_id, inspection_id, to_address) makes this idempotent.
+  const { data } = await db.from("messages").upsert(rows, { onConflict: "automation_id,inspection_id,to_address", ignoreDuplicates: true }).select("id");
+  return data?.length ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Scheduler: queue time-based automations, then send what is due.
+// Run every 15 minutes from /api/cron/messages.
+// ---------------------------------------------------------------------------
+
+const TIME_TRIGGERS: Trigger[] = ["before_inspection", "after_inspection", "unsigned", "unpaid"];
+
+export async function scheduleTimeBased(db: DB, now = new Date()) {
+  const { data: automations } = await db.from("automations").select("*, message_templates(*)").eq("is_active", true).in("trigger", TIME_TRIGGERS);
+  let queued = 0;
+  for (const a of automations ?? []) {
+    // Fire when scheduled_start + offset is in the last 6 hours (catches missed runs, never re-sends thanks to the unique index).
+    const windowEnd = new Date(now.getTime() - a.offset_minutes * 60_000);
+    const windowStart = new Date(windowEnd.getTime() - 6 * 3_600_000);
+    const { data: candidates } = await db.from("inspections").select("id, status")
+      .eq("company_id", a.company_id).in("status", ["confirmed", "in_progress", "completed", "published"])
+      .gte("scheduled_start", windowStart.toISOString()).lt("scheduled_start", windowEnd.toISOString());
+    for (const c of candidates ?? []) {
+      if (a.trigger === "unsigned" || a.trigger === "unpaid") {
+        const { data: rel } = await db.rpc("inspection_release_status", { iid: c.id }).maybeSingle();
+        if (a.trigger === "unsigned" && rel?.agreement_signed) continue;
+        if (a.trigger === "unpaid" && rel?.paid) continue;
+      }
+      const i = await loadInspection(db, c.id);
+      if (i) queued += await enqueueAutomation(db, i, a, now);
+    }
+  }
+  return queued;
+}
+
+export async function sendDue(db: DB, now = new Date(), limit = 100) {
+  const { data: due } = await db.from("messages").select("*").eq("status", "queued").lte("send_at", now.toISOString()).order("send_at").limit(limit);
+  const result = { sent: 0, failed: 0, skipped: 0 };
+  for (const m of due ?? []) {
+    // Don't send stale reminders if sending was off for a while.
+    if (now.getTime() - new Date(m.send_at).getTime() > 24 * 3_600_000) {
+      await db.from("messages").update({ status: "cancelled", error: "Too old to send" }).eq("id", m.id);
+      result.skipped++;
+      continue;
+    }
+    const ready = m.channel === "email" ? emailConfigured() : smsConfigured();
+    if (!ready) { result.skipped++; continue; }
+    try {
+      const providerId = m.channel === "email"
+        ? await sendEmail(m.to_address, m.subject ?? "", m.body, process.env.EMAIL_REPLY_TO)
+        : await sendSms(m.to_address, m.body);
+      await db.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), provider_id: providerId, error: null }).eq("id", m.id);
+      result.sent++;
+    } catch (e) {
+      await db.from("messages").update({ status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "send failed" }).eq("id", m.id);
+      result.failed++;
+    }
+  }
+  return result;
+}
+
+/** Queue and try to send the "booked" messages right away (called after a booking). */
+export async function notifyBooked(inspectionId: string) {
+  const db = createAdminClient();
+  await enqueueForTrigger(db, inspectionId, "booked");
+  await sendDue(db);
+}

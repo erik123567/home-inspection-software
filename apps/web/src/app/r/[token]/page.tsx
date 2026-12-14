@@ -3,14 +3,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/ui";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
 import { SignForm } from "./sign-form";
+import { payOnline } from "./actions";
+import { confirmCheckoutSession, stripeConfigured } from "@/lib/payments";
+import { Button } from "@/components/ui";
 
 export const metadata = { title: "Your inspection", robots: { index: false } };
 
 // Client portal: booking details, agreement to sign, payment, and (once released) the report.
 export default async function ClientPortal({ params, searchParams }: PageProps<"/r/[token]">) {
   const { token } = await params;
-  const { booked } = await searchParams;
+  const { booked, session_id } = await searchParams;
   if (!/^[a-f0-9]{36}$/.test(token)) notFound();
+  if (typeof session_id === "string") await confirmCheckoutSession(session_id, token);
   const db = createAdminClient();
   const { data: i } = await db.from("inspections").select(`
     id, status, scheduled_start, total_cents, company_id,
@@ -58,7 +62,9 @@ export default async function ClientPortal({ params, searchParams }: PageProps<"
 
       {invoice && (
         <Card title={due <= 0 ? "Paid in full. Thank you!" : `Step 2: Pay ${formatCents(due)}`}>
-          {due > 0 && <p className="text-sm text-slate-600">Online card payment is coming soon. For now you can pay your inspector by check or card at the inspection{c.phone ? `, or call ${c.phone}` : ""}.</p>}
+          {due > 0 && (stripeConfigured()
+            ? <form action={payOnline}><input type="hidden" name="token" value={token} /><Button>Pay {formatCents(due)} by card</Button><p className="mt-2 text-xs text-slate-500">Secure checkout by Stripe.</p></form>
+            : <p className="text-sm text-slate-600">You can pay your inspector by check or card at the inspection{c.phone ? `, or call ${c.phone}` : ""}.</p>)}
         </Card>
       )}
 
