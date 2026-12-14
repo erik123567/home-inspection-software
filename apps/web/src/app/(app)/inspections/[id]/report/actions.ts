@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { enqueueForTrigger, sendDue } from "@/lib/messaging";
 import { aiConfigured } from "@/lib/ai/match";
 import { processVoiceNotes } from "@/lib/ai/voice-notes";
+import { reportAsText, reviewReport, type ReviewIssue } from "@/lib/ai/review";
 import type { Tables } from "@his/db";
 
 export async function publishReport(inspectionId: string, reportId: string): Promise<{ error?: string }> {
@@ -43,4 +44,24 @@ export async function suggestComments(inspectionId: string, reportItemId: string
   if (run.errors.length) return { error: "Couldn't get suggestions right now. Try again in a minute." };
   const { data: suggestions } = await supabase.from("ai_suggestions").select("*").eq("voice_note_id", note.id).order("confidence", { ascending: false });
   return { suggestions: suggestions ?? [] };
+}
+
+/** AI proofread of the whole report before publishing. */
+export async function proofreadReport(reportId: string): Promise<{ error?: string; issues?: ReviewIssue[] }> {
+  const { supabase } = await getContext();
+  if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
+  const [sections, items, comments] = await Promise.all([
+    supabase.from("report_sections").select("id, name").eq("report_id", reportId).order("sort_order"),
+    supabase.from("report_items").select("id, section_id, name, rating, info_values, notes").eq("report_id", reportId).order("sort_order"),
+    supabase.from("item_comments").select("report_item_id, title, body, severity, location").eq("report_id", reportId).order("sort_order"),
+  ]);
+  if (!sections.data?.length) return { error: "Report not found" };
+  const text = reportAsText(sections.data, items.data ?? [], comments.data ?? []);
+  if (!text.trim()) return { issues: [] };
+  try {
+    return { issues: await reviewReport(text) };
+  } catch (e) {
+    console.error("proofread", e);
+    return { error: "Couldn't run the AI check right now. Try again in a minute." };
+  }
 }

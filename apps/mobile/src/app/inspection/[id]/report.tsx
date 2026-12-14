@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useStatus } from "@powersync/react";
 import { Link, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Pressable, Text, View } from "react-native";
-import { publishReport } from "@/lib/report";
+import { publishReport, reportIssues } from "@/lib/report";
 import { Button, colors, s } from "@/components/ui";
 
 export default function ReportScreen() {
@@ -40,10 +40,20 @@ export default function ReportScreen() {
           <View style={{ marginTop: 12, gap: 8 }}>
             <Button title={busy ? "Publishing…" : report.published_at ? "Re-publish report" : "Publish report"} disabled={busy || !status.connected}
               onPress={async () => {
-                setBusy(true);
-                const res = await publishReport(report.id, id);
-                setBusy(false);
-                Alert.alert(res.error ? "Not published yet" : "Published", res.error ?? "The client gets the report once the agreement is signed and paid.");
+                const publish = async () => {
+                  setBusy(true);
+                  const res = await publishReport(report.id, id);
+                  setBusy(false);
+                  Alert.alert(res.error ? "Not published yet" : "Published", res.error ?? "The client gets the report once the agreement is signed and paid.");
+                };
+                const issues = await reportIssues(report.id);
+                if (!issues.length) return publish();
+                const shown = issues.slice(0, 6).map((x) => `${x.level === "error" ? "⛔" : "⚠️"} ${x.message}`).join("\n");
+                const more = issues.length > 6 ? `\n…and ${issues.length - 6} more` : "";
+                Alert.alert(`Check before publishing (${issues.length})`, shown + more, [
+                  { text: "Fix first", style: "cancel" },
+                  { text: "Publish anyway", style: "destructive", onPress: publish },
+                ]);
               }} />
             {!status.connected && <Text style={[s.muted, { textAlign: "center" }]}>Publishing needs a connection. Everything else works offline.</Text>}
           </View>

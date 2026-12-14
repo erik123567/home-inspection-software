@@ -76,7 +76,26 @@ company requires it) the agreement is signed *and* the invoice is paid. See
   cached rate. Turn it off per company under Settings.
 - Every accept/dismiss is stored on `ai_suggestions.decision`, for measuring and improving matching.
 
+## Repair requests, agent portal, pre-publish checks
+
+- **Repair request builder** (`/r/<token>/repairs`): once the report is released, the buyer picks
+  report items to ask the seller to repair, replace, evaluate or credit. Credits default to the middle
+  of the comment's cost range. Exports a PDF for the repair addendum. The buyer's agent edits the
+  same list from their portal.
+- **Agent portal** (`/a/<agent token>`): each agent gets a private link (shown on their contact page
+  and used automatically in messages to them, instead of the client's page). It lists their
+  inspections with you. Buyer's agents also get the report, PDF and repair request once the client
+  can see them. Listing agents see the schedule only. Turn off agent report access per company
+  (`companies.agent_report_access`).
+- **Before you publish**: the web editor and the phone both run the same checks
+  (`@his/shared` `checkReport`): unrated items, deficient items with no comment, serious comments on
+  items rated fine, serious comments with no photo, empty or placeholder comments, uploads still
+  pending. On the web, "Proofread the report" also has Claude read the whole report for
+  contradictions, unclear or overstated wording, missing "who should fix it", and typos.
+
 ## Accounts needed to go live
+
+Step-by-step setup: [docs/go-live.md](docs/go-live.md).
 
 - **Supabase** project (database, auth, storage)
 - **PowerSync Cloud** (free tier) for mobile offline sync, pointed at the Supabase database, with `powersync/sync-config.yaml`
