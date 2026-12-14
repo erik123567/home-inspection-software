@@ -12,11 +12,11 @@ be sold to other inspectors later.
 | Path | What it is |
 | --- | --- |
 | `apps/web` | Next.js office app, public booking page (`/book/<company>`) and client portal (`/r/<token>`) |
+| `apps/mobile` | Expo app for inspectors: offline jobs and reports with photos, video and voice notes |
+| `powersync` | Sync rules (what each phone downloads) and a self-hosted service config for local dev |
 | `packages/shared` | Pricing rules engine, availability/slot engine, merge fields. Used by web and (soon) mobile |
 | `packages/db` | Generated Supabase database types |
 | `supabase/migrations` | Postgres schema with row-level security |
-
-Coming next: `apps/mobile` (Expo + PowerSync, offline inspections).
 
 ## Run it locally
 
@@ -64,6 +64,7 @@ company requires it) the agreement is signed *and* the invoice is paid. See
 ## Accounts needed to go live
 
 - **Supabase** project (database, auth, storage)
+- **PowerSync Cloud** (free tier) for mobile offline sync, pointed at the Supabase database, with `powersync/sync-config.yaml`
 - **Vercel** (or any Node host) for the web app
 - **Stripe** for online payments
 - **Postmark or Resend** for email, **Twilio** for SMS
