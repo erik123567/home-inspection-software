@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
-import { publishReport } from "./actions";
+import { publishReport, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
 export type EditorData = {
@@ -15,6 +15,9 @@ export type EditorData = {
   comments: Tables<"item_comments">[];
   media: Media[];
   library: Tables<"comments_library">[];
+  suggestions: Tables<"ai_suggestions">[];
+  voiceNotes: Tables<"voice_notes">[];
+  aiEnabled: boolean;
   infoFields: Record<string, { label: string; options: string[] }[]>;
 };
 
@@ -40,6 +43,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
   const [items, setItems] = useState(data.items);
   const [comments, setComments] = useState(data.comments);
   const [media, setMedia] = useState(data.media);
+  const [suggestions, setSuggestions] = useState(data.suggestions);
   const [sectionId, setSectionId] = useState(data.sections[0]?.id ?? "");
   const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -68,17 +72,36 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
     const run = () => track(supabase.from("item_comments").update(patch).eq("id", id));
     if (debounced) debounce(`comment:${id}:${Object.keys(patch).join()}`, run); else run();
   };
-  const addComment = (item: Tables<"report_items">, lib?: Tables<"comments_library">) => {
+  const addComment = (item: Tables<"report_items">, lib?: Tables<"comments_library">, extra?: Partial<Tables<"item_comments">>) => {
     const row: Tables<"item_comments"> = {
       id: uuid(), company_id: data.companyId, report_id: data.report.id, report_item_id: item.id,
       library_comment_id: lib?.id ?? null, title: lib?.title ?? "Comment", body: lib?.body ?? "", severity: lib?.severity ?? "info",
       location: null, in_summary: lib ? ["deficiency", "safety"].includes(lib.severity) : false,
       cost_low_cents: lib?.cost_low_cents ?? null, cost_high_cents: lib?.cost_high_cents ?? null,
       sort_order: comments.filter((c) => c.report_item_id === item.id).length, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      ...extra,
     };
     setComments((all) => [...all, row]);
     track(supabase.from("item_comments").insert(row));
-    if (lib && ["deficiency", "safety"].includes(lib.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+    if (["deficiency", "safety"].includes(row.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+  };
+
+  // AI suggestions: accepting adds the comment (library wording, or the drafted wording) to the item.
+  const decide = (sug: Tables<"ai_suggestions">, accept: boolean) => {
+    setSuggestions((all) => all.filter((x) => x.id !== sug.id));
+    track(supabase.from("ai_suggestions").update({ decision: accept ? "accepted" : "rejected", decided_at: new Date().toISOString() }).eq("id", sug.id));
+    if (!accept) return;
+    const item = items.find((i) => i.id === sug.report_item_id);
+    if (!item) return;
+    const lib = data.library.find((l) => l.id === sug.library_comment_id);
+    const severity = sug.severity ?? lib?.severity ?? "info";
+    addComment(item, lib, {
+      title: sug.suggested_title ?? lib?.title ?? "Comment",
+      body: sug.suggested_body ?? lib?.body ?? "",
+      severity,
+      location: sug.location,
+      in_summary: ["deficiency", "safety"].includes(severity),
+    });
   };
   const removeComment = (id: string) => {
     setComments((all) => all.filter((c) => c.id !== id));
@@ -156,6 +179,8 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
       <section className="space-y-4">
         {section?.description && <p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">{section.description}</p>}
         {sectionItems.map((item) => {
+          const itemSuggestions = suggestions.filter((x) => x.report_item_id === item.id);
+          const itemNotes = data.voiceNotes.filter((n) => n.report_item_id === item.id && n.source === "voice");
           const itemComments = comments.filter((c) => c.report_item_id === item.id);
           const itemMedia = media.filter((m) => m.report_item_id === item.id);
           const lib = data.library.filter((l) => l.template_item_id === item.template_item_id || !l.template_item_id);
@@ -206,6 +231,26 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                 ))}
               </div>
 
+              {itemNotes.map((n) => (
+                <p key={n.id} className="mt-3 rounded-md bg-slate-50 p-2 text-xs text-slate-600">
+                  🎙 {n.transcript ? <>&ldquo;{n.transcript}&rdquo;</> : n.status === "failed" ? "Couldn't transcribe this voice note." : "Voice note waiting to be transcribed…"}
+                </p>
+              ))}
+
+              {itemSuggestions.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {itemSuggestions.map((sug) => <SuggestionCard key={sug.id} sug={sug} fromLibrary={!!sug.library_comment_id} onDecide={(ok) => decide(sug, ok)} />)}
+                </div>
+              )}
+
+              {data.aiEnabled && (
+                <DescribeBox onSubmit={async (text) => {
+                  const res = await suggestComments(data.inspectionId, item.id, text);
+                  if (res.suggestions) setSuggestions((all) => [...all, ...res.suggestions!]);
+                  return res.error ?? (res.suggestions?.length ? null : "No matching comment. Try adding more detail.");
+                }} />
+              )}
+
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Select value="" onChange={(e) => {
                   const l = lib.find((x) => x.id === e.target.value);
@@ -225,7 +270,9 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                 <div className="mt-3 flex flex-wrap gap-2">
                   {itemMedia.map((m) => (
                     <div key={m.id} className="group relative h-24 w-32 overflow-hidden rounded-md bg-slate-100">
-                      {m.url && (m.kind === "video"
+                      {m.url && (m.kind === "audio"
+                        ? <audio src={m.url} controls className="absolute inset-x-1 bottom-1 w-[calc(100%-0.5rem)]" />
+                        : m.kind === "video"
                         ? <video src={m.url} className="h-full w-full object-cover" />
                         // eslint-disable-next-line @next/next/no-img-element
                         : <img src={m.url} alt="" className="h-full w-full object-cover" />)}
@@ -240,5 +287,46 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
         })}
       </section>
     </div>
+  );
+}
+
+function SuggestionCard({ sug, fromLibrary, onDecide }: { sug: Tables<"ai_suggestions">; fromLibrary: boolean; onDecide: (accept: boolean) => void }) {
+  const sev = SEVERITY[sug.severity ?? "info"];
+  return (
+    <div className="rounded-md border border-violet-200 bg-violet-50/60 p-3">
+      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium text-violet-700">✨ Suggested</span>
+        <span className={`rounded px-1.5 py-0.5 ${sev?.style}`}>{sev?.label}</span>
+        <span className="text-slate-500">{fromLibrary ? "From your library" : "New wording"} · {Math.round(Number(sug.confidence ?? 0) * 100)}% sure</span>
+        {sug.location && <span className="text-slate-500">· {sug.location}</span>}
+      </div>
+      <p className="text-sm font-medium">{sug.suggested_title}</p>
+      <p className="mt-0.5 line-clamp-3 text-sm text-slate-600">{sug.suggested_body}</p>
+      {sug.reason && <p className="mt-1 text-xs text-slate-500">{sug.reason}</p>}
+      <div className="mt-2 flex gap-2">
+        <Button className="px-3 py-1 text-xs" onClick={() => onDecide(true)}>Add to report</Button>
+        <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => onDecide(false)}>Dismiss</Button>
+      </div>
+    </div>
+  );
+}
+
+function DescribeBox({ onSubmit }: { onSubmit: (text: string) => Promise<string | null> }) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => {
+      e.preventDefault();
+      start(async () => {
+        const err = await onSubmit(text);
+        setNote(err);
+        if (!err) setText("");
+      });
+    }}>
+      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="✨ Describe what you see, e.g. “no GFCI at kitchen counter left of sink”" className="flex-1 py-1.5 text-xs" />
+      <Button type="submit" variant="secondary" disabled={pending || !text.trim()} className="px-3 py-1.5 text-xs">{pending ? "Matching…" : "Suggest comments"}</Button>
+      {note && <p className="w-full text-xs text-slate-500">{note}</p>}
+    </form>
   );
 }

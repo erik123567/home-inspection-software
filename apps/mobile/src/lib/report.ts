@@ -45,13 +45,32 @@ export async function startReportLocally(inspectionId: string): Promise<string> 
   return reportId;
 }
 
-export async function addLibraryComment(reportId: string, reportItemId: string, companyId: string, lib: { id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null } | null) {
+export async function addLibraryComment(reportId: string, reportItemId: string, companyId: string, lib: { id: string | null; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; location?: string | null } | null) {
   const n = await db.get<{ n: number }>("SELECT count(*) AS n FROM item_comments WHERE report_item_id = ?", [reportItemId]);
   const severe = lib && ["deficiency", "safety"].includes(lib.severity);
-  await db.execute(`INSERT INTO item_comments (id, company_id, report_id, report_item_id, library_comment_id, title, body, severity, in_summary, cost_low_cents, cost_high_cents, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [uuid(), companyId, reportId, reportItemId, lib?.id ?? null, lib?.title ?? "Comment", lib?.body ?? "", lib?.severity ?? "info", severe ? 1 : 0, lib?.cost_low_cents ?? null, lib?.cost_high_cents ?? null, n.n]);
+  await db.execute(`INSERT INTO item_comments (id, company_id, report_id, report_item_id, library_comment_id, title, body, severity, location, in_summary, cost_low_cents, cost_high_cents, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [uuid(), companyId, reportId, reportItemId, lib?.id ?? null, lib?.title ?? "Comment", lib?.body ?? "", lib?.severity ?? "info", lib?.location ?? null, severe ? 1 : 0, lib?.cost_low_cents ?? null, lib?.cost_high_cents ?? null, n.n]);
   if (severe) await db.execute("UPDATE report_items SET rating = 'deficient' WHERE id = ?", [reportItemId]);
+}
+
+export type AiSuggestion = {
+  id: string; report_item_id: string; library_comment_id: string | null; suggested_title: string | null; suggested_body: string | null;
+  severity: string | null; location: string | null; reason: string | null; confidence: number | null;
+};
+
+/** Accept adds the suggested comment to the item (works offline); dismiss just records the choice. */
+export async function decideSuggestion(sug: AiSuggestion, accept: boolean) {
+  await db.execute("UPDATE ai_suggestions SET decision = ?, decided_at = ? WHERE id = ?", [accept ? "accepted" : "rejected", nowIso(), sug.id]);
+  if (!accept) return;
+  const item = await db.get<{ report_id: string; company_id: string }>("SELECT report_id, company_id FROM report_items WHERE id = ?", [sug.report_item_id]);
+  const lib = sug.library_comment_id
+    ? await db.getOptional<{ cost_low_cents: number | null; cost_high_cents: number | null }>("SELECT cost_low_cents, cost_high_cents FROM comments_library WHERE id = ?", [sug.library_comment_id])
+    : null;
+  await addLibraryComment(item.report_id, sug.report_item_id, item.company_id, {
+    id: sug.library_comment_id, title: sug.suggested_title ?? "Comment", body: sug.suggested_body ?? "", severity: sug.severity ?? "info",
+    cost_low_cents: lib?.cost_low_cents ?? null, cost_high_cents: lib?.cost_high_cents ?? null, location: sug.location,
+  });
 }
 
 /** Publishing needs a connection: waits for local changes to upload, then calls the server. */

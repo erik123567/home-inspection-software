@@ -97,14 +97,14 @@ isOneToOne: false
                   ]
                 },"ai_suggestions": {
                   Row: {
-                    "company_id": string,"confidence": number | null,"created_at": string,"decided_at": string | null,"decision": string,"id": string,"inspection_id": string,"library_comment_id": string | null,"model": string | null,"report_item_id": string | null,"suggested_body": string | null,"suggested_title": string | null,"updated_at": string,"voice_note_id": string | null
+                    "company_id": string,"confidence": number | null,"created_at": string,"decided_at": string | null,"decision": string,"id": string,"inspection_id": string,"library_comment_id": string | null,"location": string | null,"model": string | null,"reason": string | null,"report_item_id": string | null,"severity": Database["public"]['Enums']["comment_severity"] | null,"suggested_body": string | null,"suggested_title": string | null,"updated_at": string,"voice_note_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id": string,"library_comment_id"?: string | null,"model"?: string | null,"report_item_id"?: string | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
+                    "company_id": string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id": string,"library_comment_id"?: string | null,"location"?: string | null,"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
                   }
                   Update: {
-                    "company_id"?: string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id"?: string,"library_comment_id"?: string | null,"model"?: string | null,"report_item_id"?: string | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
+                    "company_id"?: string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id"?: string,"library_comment_id"?: string | null,"location"?: string | null,"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -219,14 +219,14 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": string | null,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
+                    "address": string | null,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
@@ -943,14 +943,14 @@ isOneToOne: false
                   ]
                 },"voice_notes": {
                   Row: {
-                    "company_id": string,"created_at": string,"created_by": string | null,"id": string,"inspection_id": string,"media_id": string | null,"report_item_id": string | null,"status": string,"transcript": string | null,"updated_at": string
+                    "attempts": number,"company_id": string,"created_at": string,"created_by": string | null,"error": string | null,"id": string,"inspection_id": string,"media_id": string | null,"report_item_id": string | null,"source": string,"status": string,"transcript": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"inspection_id": string,"media_id"?: string | null,"report_item_id"?: string | null,"status"?: string,"transcript"?: string | null,"updated_at"?: string
+                    "attempts"?: number,"company_id": string,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"inspection_id": string,"media_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"status"?: string,"transcript"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"inspection_id"?: string,"media_id"?: string | null,"report_item_id"?: string | null,"status"?: string,"transcript"?: string | null,"updated_at"?: string
+                    "attempts"?: number,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"inspection_id"?: string,"media_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"status"?: string,"transcript"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {

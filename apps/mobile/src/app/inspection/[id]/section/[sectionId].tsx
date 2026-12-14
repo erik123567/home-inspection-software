@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { addLibraryComment } from "@/lib/report";
+import { addLibraryComment, decideSuggestion, type AiSuggestion } from "@/lib/report";
 import { deleteMedia, saveMedia } from "@/lib/media";
 import { nowIso, uuid } from "@/lib/ids";
 import { Button, Chip, Field, colors, s, SEVERITY } from "@/components/ui";
@@ -13,6 +13,7 @@ type Item = { id: string; name: string; rating: string | null; info_values: stri
 type Comment = { id: string; title: string; body: string; severity: string; location: string | null; report_item_id: string };
 type Lib = { id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; template_item_id: string | null };
 type Media = { id: string; device_path: string | null; kind: string; upload_state: string; report_item_id: string };
+type VoiceNote = { id: string; report_item_id: string; transcript: string | null; status: string };
 
 const RATINGS = [
   { v: "inspected", l: "Inspected", c: colors.success },
@@ -29,6 +30,9 @@ export default function SectionScreen() {
      WHERE ri.section_id = ? ORDER BY ri.sort_order`, [sectionId]).data;
   const comments = useQuery<Comment>("SELECT c.* FROM item_comments c JOIN report_items i ON i.id = c.report_item_id WHERE i.section_id = ? ORDER BY c.sort_order", [sectionId]).data;
   const media = useQuery<Media>("SELECT m.id, m.device_path, m.kind, m.upload_state, m.report_item_id FROM media m JOIN report_items i ON i.id = m.report_item_id WHERE i.section_id = ? ORDER BY m.sort_order", [sectionId]).data;
+  const notes = useQuery<VoiceNote>("SELECT v.id, v.report_item_id, v.transcript, v.status FROM voice_notes v JOIN report_items i ON i.id = v.report_item_id WHERE i.section_id = ? AND (v.source IS NULL OR v.source = 'voice') ORDER BY v.created_at", [sectionId]).data;
+  const suggestions = useQuery<AiSuggestion>(
+    "SELECT a.* FROM ai_suggestions a JOIN report_items i ON i.id = a.report_item_id WHERE i.section_id = ? AND a.decision = 'pending' ORDER BY a.confidence DESC", [sectionId]).data;
   const [picker, setPicker] = useState<Item | null>(null);
 
   return (
@@ -41,7 +45,8 @@ export default function SectionScreen() {
         contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 60 }}
         ListHeaderComponent={section?.description ? <Text style={[s.muted, { fontSize: 12 }]}>{section.description}</Text> : undefined}
         renderItem={({ item }) => (
-          <ItemCard item={item} comments={comments.filter((c) => c.report_item_id === item.id)} media={media.filter((m) => m.report_item_id === item.id)} onAddComment={() => setPicker(item)} />
+          <ItemCard item={item} comments={comments.filter((c) => c.report_item_id === item.id)} media={media.filter((m) => m.report_item_id === item.id)}
+            notes={notes.filter((n) => n.report_item_id === item.id)} suggestions={suggestions.filter((x) => x.report_item_id === item.id)} onAddComment={() => setPicker(item)} />
         )}
       />
       <CommentPicker item={picker} onClose={() => setPicker(null)} />
@@ -49,7 +54,9 @@ export default function SectionScreen() {
   );
 }
 
-function ItemCard({ item, comments, media, onAddComment }: { item: Item; comments: Comment[]; media: Media[]; onAddComment: () => void }) {
+function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
+  item: Item; comments: Comment[]; media: Media[]; notes: VoiceNote[]; suggestions: AiSuggestion[]; onAddComment: () => void;
+}) {
   const db = usePowerSync();
   const fields = JSON.parse(item.info_fields ?? "[]") as { label: string; options: string[] }[];
   const info = JSON.parse(item.info_values ?? "{}") as Record<string, string>;
@@ -120,6 +127,31 @@ function ItemCard({ item, comments, media, onAddComment }: { item: Item; comment
           <Field defaultValue={c.title} onEndEditing={(e) => db.execute("UPDATE item_comments SET title = ? WHERE id = ?", [e.nativeEvent.text, c.id])} style={{ fontWeight: "600" }} />
           <Field defaultValue={c.body} multiline onEndEditing={(e) => db.execute("UPDATE item_comments SET body = ? WHERE id = ?", [e.nativeEvent.text, c.id])} />
           <Field placeholder="Location (e.g. NE corner)" defaultValue={c.location ?? ""} onEndEditing={(e) => db.execute("UPDATE item_comments SET location = ? WHERE id = ?", [e.nativeEvent.text || null, c.id])} />
+        </View>
+      ))}
+
+      {notes.map((n) => (
+        <Text key={n.id} style={[s.muted, { fontSize: 12, backgroundColor: "#f8fafc", padding: 8, borderRadius: 8 }]}>
+          🎙 {n.transcript ? `“${n.transcript}”` : n.status === "failed" ? "Couldn't transcribe this voice note." : "Voice note: suggestions arrive once it uploads."}
+        </Text>
+      ))}
+
+      {suggestions.map((sug) => (
+        <View key={sug.id} style={{ borderWidth: 1, borderColor: "#ddd6fe", backgroundColor: "#f5f3ff", borderRadius: 10, padding: 10, gap: 6 }}>
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            <Text style={{ color: "#6d28d9", fontSize: 12, fontWeight: "600" }}>✨ Suggested</Text>
+            <View style={{ backgroundColor: SEVERITY[sug.severity ?? "info"]?.bg, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+              <Text style={{ color: SEVERITY[sug.severity ?? "info"]?.fg, fontSize: 12, fontWeight: "600" }}>{SEVERITY[sug.severity ?? "info"]?.label}</Text>
+            </View>
+            <Text style={[s.muted, { fontSize: 12 }]}>{sug.library_comment_id ? "From your library" : "New wording"} · {Math.round((sug.confidence ?? 0) * 100)}%</Text>
+          </View>
+          <Text style={[s.text, { fontWeight: "600" }]}>{sug.suggested_title}</Text>
+          <Text style={s.muted} numberOfLines={3}>{sug.suggested_body}</Text>
+          {sug.location ? <Text style={[s.muted, { fontSize: 12 }]}>📍 {sug.location}</Text> : null}
+          <View style={s.row}>
+            <Chip label="Add to report" active activeColor={colors.success} onPress={() => decideSuggestion(sug, true)} />
+            <Chip label="Dismiss" onPress={() => decideSuggestion(sug, false)} />
+          </View>
         </View>
       ))}
 

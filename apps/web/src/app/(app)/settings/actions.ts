@@ -19,6 +19,7 @@ export async function saveCompany(form: FormData) {
     default_buffer_minutes: int(form.get("default_buffer_minutes")) ?? 30,
     require_signed_agreement: form.get("require_signed_agreement") === "on",
     require_payment: form.get("require_payment") === "on",
+    ai_matching: form.get("ai_matching") === "on",
   }).eq("id", company.id);
   revalidatePath("/", "layout");
 }
