@@ -2,7 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Paths anyone can open without signing in.
-const PUBLIC_PREFIXES = ["/login", "/auth", "/book", "/r/", "/api/public"];
+// /api/cron checks its own secret.
+const PUBLIC_PREFIXES = ["/login", "/auth", "/book", "/r/", "/api/public", "/api/cron"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

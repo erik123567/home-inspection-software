@@ -1,6 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { notifyBooked } from "@/lib/messaging";
 import { getContext, requireOffice } from "@/lib/session";
 import { createOrder, priceOrder, type PropertyInput } from "@/lib/orders";
 import { int, str, centsFromDollars } from "@/lib/format";
@@ -61,6 +63,7 @@ export async function createInspection(_: { error?: string }, form: FormData): P
       createdBy: userId,
     });
     id = res.id;
+    after(() => notifyBooked(res.id));
   } catch (e) {
     console.error("createInspection failed", e);
     const message = e && typeof e === "object" && "message" in e ? String(e.message) : "";

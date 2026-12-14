@@ -49,6 +49,18 @@ to them.
 company requires it) the agreement is signed *and* the invoice is paid. See
 `inspection_release_status()` in the second migration.
 
+## Payments and messages
+
+- **Card payments:** with `STRIPE_SECRET_KEY` set, the client portal shows a "Pay by card" button
+  (Stripe Checkout). Payments are recorded by the webhook and again on the success redirect, and
+  both paths are safe to repeat. Each company can later get its own Stripe Connect account
+  (`companies.stripe_account_id`).
+- **Automated messages:** confirmations, reminders, unsigned/unpaid nudges and report-ready
+  notices, edited under Settings → Automated messages. Bookings queue messages right away;
+  `/api/cron/messages` (every 15 minutes, `vercel.json`) queues time-based ones and sends
+  anything due. Without email/SMS keys, messages stay queued, and anything over 24 hours old is
+  dropped rather than sent late.
+
 ## Accounts needed to go live
 
 - **Supabase** project (database, auth, storage)

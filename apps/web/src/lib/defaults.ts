@@ -53,7 +53,7 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
       { company_id: companyId, kind: "add_on", name: "Wood destroying insect (WDI) inspection", base_price_cents: 95_00, duration_minutes: 30, sort_order: 11 },
       { company_id: companyId, kind: "add_on", name: "Sewer scope", base_price_cents: 225_00, duration_minutes: 45, sort_order: 12 },
       { company_id: companyId, kind: "add_on", name: "Well water test", base_price_cents: 175_00, duration_minutes: 15, sort_order: 13 },
-    ])
+    ], { defaultToNull: false })
     .select("id, name");
 
   const home = services?.find((s) => s.name === "Home inspection");
@@ -70,7 +70,7 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
         value_text: "crawlspace", adjust_type: "flat", adjust_cents: 35_00, adjust_minutes: 15, sort_order: 2 },
     );
   }
-  if (rules.length) await supabase.from("pricing_rules").insert(rules);
+  if (rules.length) await supabase.from("pricing_rules").insert(rules, { defaultToNull: false });
 
   await supabase.from("agreement_templates").insert({
     company_id: companyId, name: "Pre-inspection agreement (Maryland)", body: DEFAULT_AGREEMENT, is_default: true,
@@ -79,12 +79,12 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
   const { data: msgs } = await supabase
     .from("message_templates")
     .insert([
-      { company_id: companyId, name: "Booking confirmation", channel: "email", subject: "Your inspection at {{property_address}} is booked",
-        body: "Hi {{client_first_name}},\n\nYour inspection is booked for {{inspection_date}}.\n\nPlease review and sign your inspection agreement and pay here: {{client_portal_link}}\n\nThank you,\n{{company_name}}" },
+      { company_id: companyId, name: "Booking confirmation", channel: "email", subject: "Inspection booked: {{property_address}}",
+        body: "Hi {{recipient_first_name}},\n\nThe inspection at {{property_address}} is booked for {{inspection_date}} with {{inspector_name}}.\n\nClient agreement, payment and report: {{client_portal_link}}\n\nThank you,\n{{company_name}}" },
       { company_id: companyId, name: "Reminder (24 hours before)", channel: "email", subject: "Reminder: inspection tomorrow at {{property_address}}",
-        body: "Hi {{client_first_name}},\n\nThis is a reminder that your inspection is {{inspection_date}}.\n\n{{company_name}}" },
+        body: "Hi {{recipient_first_name}},\n\nReminder: the inspection at {{property_address}} is {{inspection_date}}. If you haven't yet, please sign the agreement: {{client_portal_link}}\n\n{{company_name}}" },
       { company_id: companyId, name: "Report ready", channel: "email", subject: "Your inspection report for {{property_address}}",
-        body: "Hi {{client_first_name}},\n\nYour report is ready: {{report_link}}\n\n{{company_name}}" },
+        body: "Hi {{recipient_first_name}},\n\nThe inspection report for {{property_address}} is ready: {{report_link}}\n\n{{company_name}}" },
     ])
     .select("id, name");
   const byName = (n: string) => msgs?.find((m) => m.name === n)?.id;
@@ -95,5 +95,5 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
   if (conf) automations.push({ company_id: companyId, name: "Send confirmation when booked", trigger: "booked", recipients: ["client", "buyer_agent"], message_template_id: conf });
   if (rem) automations.push({ company_id: companyId, name: "Remind client 24h before", trigger: "before_inspection", offset_minutes: -1440, recipients: ["client"], message_template_id: rem });
   if (ready) automations.push({ company_id: companyId, name: "Report ready", trigger: "published", recipients: ["client", "buyer_agent"], message_template_id: ready });
-  if (automations.length) await supabase.from("automations").insert(automations);
+  if (automations.length) await supabase.from("automations").insert(automations, { defaultToNull: false });
 }

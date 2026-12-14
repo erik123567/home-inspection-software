@@ -219,14 +219,14 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": string | null,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"timezone": string,"updated_at": string,"website": string | null
+                    "address": string | null,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     

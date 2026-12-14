@@ -23,10 +23,11 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
   `).eq("id", id).maybeSingle();
   if (!i) notFound();
 
-  const [{ data: release }, { data: events }, { data: members }] = await Promise.all([
+  const [{ data: release }, { data: events }, { data: members }, { data: messages }] = await Promise.all([
     supabase.rpc("inspection_release_status", { iid: id }).maybeSingle(),
     supabase.from("events").select("*").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("company_members").select("id, display_name").eq("is_active", true).neq("role", "office").order("display_name"),
+    supabase.from("messages").select("id, channel, to_address, subject, status, send_at, sent_at, error").eq("inspection_id", id).order("send_at", { ascending: false }),
   ]);
 
   const p = i.properties!;
@@ -110,6 +111,21 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
               </form>
             )}
           </Card>
+
+          {isOffice && (messages ?? []).length > 0 && (
+            <Card title="Messages">
+              <ul className="divide-y divide-slate-100 text-sm">
+                {(messages ?? []).map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="min-w-0 flex-1 truncate">{m.channel === "sms" ? "Text" : "Email"} to {m.to_address}{m.subject ? `: ${m.subject}` : ""}</span>
+                    <span className="text-xs text-slate-500" title={m.error ?? undefined}>
+                      {m.status === "sent" ? `Sent ${formatDateTime(m.sent_at, tz)}` : m.status === "queued" ? `Scheduled ${formatDateTime(m.send_at, tz)}` : m.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           <Card title="Activity">
             <form action={addNote} className="mb-4 flex gap-2">

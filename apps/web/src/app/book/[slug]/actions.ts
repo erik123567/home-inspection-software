@@ -1,5 +1,7 @@
 "use server";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyBooked } from "@/lib/messaging";
 import { createOrder, loadBusy, priceOrder, type PropertyInput } from "@/lib/orders";
 import { openSlots, zonedToUtc, type Quote } from "@his/shared";
 
@@ -94,7 +96,7 @@ export async function submitBooking(req: BookingRequest): Promise<{ error?: stri
   if (!slot) return { error: "That time was just taken. Please pick another." };
 
   try {
-    const { publicToken } = await createOrder(db, {
+    const { id, publicToken } = await createOrder(db, {
       companyId: company.id,
       property: { ...p, state_code: (p.state_code || "MD").toUpperCase().slice(0, 2) },
       serviceIds: ids,
@@ -109,6 +111,7 @@ export async function submitBooking(req: BookingRequest): Promise<{ error?: stri
       accessNotes: req.notes?.slice(0, 2000) || null,
       actorLabel: req.bookedBy === "agent" ? "Agent (online booking)" : "Client (online booking)",
     });
+    after(() => notifyBooked(id));
     return { token: publicToken };
   } catch {
     return { error: "We couldn't save your booking. Please call us." };
