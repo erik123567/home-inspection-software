@@ -219,14 +219,14 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": string | null,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
+                    "address": string | null,"agent_report_access": boolean,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
@@ -253,14 +253,14 @@ isOneToOne: false
                   ]
                 },"contacts": {
                   Row: {
-                    "agency_id": string | null,"company_id": string,"created_at": string,"email": string | null,"email_opt_in": boolean,"first_name": string,"id": string,"last_name": string,"license_number": string | null,"notes": string | null,"phone": string | null,"referral_source": string | null,"sms_opt_in": boolean,"tags": (string)[],"type": Database["public"]['Enums']["contact_type"],"updated_at": string
+                    "agency_id": string | null,"company_id": string,"created_at": string,"email": string | null,"email_opt_in": boolean,"first_name": string,"id": string,"last_name": string,"license_number": string | null,"notes": string | null,"phone": string | null,"portal_token": string | null,"referral_source": string | null,"sms_opt_in": boolean,"tags": (string)[],"type": Database["public"]['Enums']["contact_type"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "agency_id"?: string | null,"company_id": string,"created_at"?: string,"email"?: string | null,"email_opt_in"?: boolean,"first_name"?: string,"id"?: string,"last_name"?: string,"license_number"?: string | null,"notes"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"sms_opt_in"?: boolean,"tags"?: (string)[],"type"?: Database["public"]['Enums']["contact_type"],"updated_at"?: string
+                    "agency_id"?: string | null,"company_id": string,"created_at"?: string,"email"?: string | null,"email_opt_in"?: boolean,"first_name"?: string,"id"?: string,"last_name"?: string,"license_number"?: string | null,"notes"?: string | null,"phone"?: string | null,"portal_token"?: string | null,"referral_source"?: string | null,"sms_opt_in"?: boolean,"tags"?: (string)[],"type"?: Database["public"]['Enums']["contact_type"],"updated_at"?: string
                   }
                   Update: {
-                    "agency_id"?: string | null,"company_id"?: string,"created_at"?: string,"email"?: string | null,"email_opt_in"?: boolean,"first_name"?: string,"id"?: string,"last_name"?: string,"license_number"?: string | null,"notes"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"sms_opt_in"?: boolean,"tags"?: (string)[],"type"?: Database["public"]['Enums']["contact_type"],"updated_at"?: string
+                    "agency_id"?: string | null,"company_id"?: string,"created_at"?: string,"email"?: string | null,"email_opt_in"?: boolean,"first_name"?: string,"id"?: string,"last_name"?: string,"license_number"?: string | null,"notes"?: string | null,"phone"?: string | null,"portal_token"?: string | null,"referral_source"?: string | null,"sms_opt_in"?: boolean,"tags"?: (string)[],"type"?: Database["public"]['Enums']["contact_type"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -683,6 +683,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"repair_requests": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"inspection_id": string,"items": NonNullable<Json>,"notes": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"inspection_id": string,"items"?: NonNullable<Json>,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"inspection_id"?: string,"items"?: NonNullable<Json>,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "repair_requests_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "repair_requests_inspection_id_fkey"
+      columns: ["inspection_id"]
+isOneToOne: true
+      referencedRelation: "inspections"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"report_items": {
                   Row: {
                     "company_id": string,"created_at": string,"id": string,"info_values": NonNullable<Json>,"name": string,"notes": string | null,"rating": Database["public"]['Enums']["rating"] | null,"report_id": string,"section_id": string,"sort_order": number,"template_item_id": string | null,"updated_at": string
@@ -997,6 +1023,9 @@ isOneToOne: false
 "has_role":
 { Args: { "cid": string,"roles": (Database["public"]['Enums']["member_role"])[] }; Returns: boolean
                            },
+"inspection_company":
+{ Args: { "iid": string }; Returns: string
+                           },
 "inspection_release_status":
 { Args: { "iid": string }; Returns: {
               "agreement_signed": boolean,"is_published": boolean,"paid": boolean,"releasable": boolean
@@ -1013,6 +1042,9 @@ isOneToOne: false
                            },
 "publish_report":
 { Args: { "p_report_id": string }; Returns: number
+                           },
+"report_company":
+{ Args: { "rid": string }; Returns: string
                            },
 "start_report":
 { Args: { "p_inspection_id": string,"p_template_id"?: string }; Returns: string

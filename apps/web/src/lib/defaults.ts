@@ -80,7 +80,7 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
     .from("message_templates")
     .insert([
       { company_id: companyId, name: "Booking confirmation", channel: "email", subject: "Inspection booked: {{property_address}}",
-        body: "Hi {{recipient_first_name}},\n\nThe inspection at {{property_address}} is booked for {{inspection_date}} with {{inspector_name}}.\n\nClient agreement, payment and report: {{client_portal_link}}\n\nThank you,\n{{company_name}}" },
+        body: "Hi {{recipient_first_name}},\n\nThe inspection at {{property_address}} is booked for {{inspection_date}} with {{inspector_name}}.\n\nDetails, documents and the report: {{client_portal_link}}\n\nThank you,\n{{company_name}}" },
       { company_id: companyId, name: "Reminder (24 hours before)", channel: "email", subject: "Reminder: inspection tomorrow at {{property_address}}",
         body: "Hi {{recipient_first_name}},\n\nReminder: the inspection at {{property_address}} is {{inspection_date}}. If you haven't yet, please sign the agreement: {{client_portal_link}}\n\n{{company_name}}" },
       { company_id: companyId, name: "Report ready", channel: "email", subject: "Your inspection report for {{property_address}}",

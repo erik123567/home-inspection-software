@@ -66,7 +66,7 @@ const INSPECTION_FOR_MESSAGES = `
   id, company_id, scheduled_start, status, public_token, published_at,
   companies(name, timezone, email, phone),
   properties(street, unit, city, state_code, postal_code),
-  inspection_contacts(role, contacts(id, first_name, last_name, email, phone, email_opt_in, sms_opt_in)),
+  inspection_contacts(role, contacts(id, first_name, last_name, email, phone, email_opt_in, sms_opt_in, portal_token)),
   inspection_inspectors(company_members(display_name, email, phone))
 ` as const;
 
@@ -131,7 +131,11 @@ async function enqueueAutomation(
       if (!c) continue;
       const to = tmpl.channel === "sms" ? (c.sms_opt_in ? c.phone : null) : (c.email_opt_in ? c.email : null);
       if (!to) continue;
-      const personal = { ...values, recipient_first_name: c.first_name };
+      // Agents get their own portal link, never the client's private page (agreement, payment, report).
+      const agentLink = role !== "client" ? (c.portal_token ? `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/a/${c.portal_token}` : "") : null;
+      const personal = agentLink === null
+        ? { ...values, recipient_first_name: c.first_name }
+        : { ...values, recipient_first_name: c.first_name, client_portal_link: agentLink, report_link: agentLink, agent_portal_link: agentLink };
       rows.push({ company_id: i.company_id, inspection_id: i.id, contact_id: c.id, automation_id: a.id, channel: tmpl.channel, to_address: to,
         subject: tmpl.subject ? renderMergeFields(tmpl.subject, personal) : null, body: renderMergeFields(tmpl.body, personal), send_at: sendAt.toISOString() });
     }

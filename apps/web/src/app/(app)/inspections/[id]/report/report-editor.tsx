@@ -3,7 +3,9 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
-import { publishReport, suggestComments } from "./actions";
+import { checkReport, type CheckIssue } from "@his/shared";
+import type { ReviewIssue } from "@/lib/ai/review";
+import { proofreadReport, publishReport, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
 export type EditorData = {
@@ -49,6 +51,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
   const [error, setError] = useState<string | null>(null);
   const [published, setPublished] = useState(data.report.published_at);
   const [publishing, startPublish] = useTransition();
+  const [checks, setChecks] = useState<CheckIssue[] | null>(null);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const track = async (p: PromiseLike<{ error: { message: string } | null }>) => {
@@ -142,6 +145,23 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
     if (m.storage_path) supabase.storage.from("inspection-media").remove([m.storage_path]);
   };
 
+  const sectionName = (id: string) => data.sections.find((x) => x.id === id)?.name ?? "";
+  const runChecks = () => checkReport(
+    [...items].sort((a, b) => data.sections.findIndex((x) => x.id === a.section_id) - data.sections.findIndex((x) => x.id === b.section_id) || a.sort_order - b.sort_order)
+      .map((i) => ({ id: i.id, name: i.name, section: sectionName(i.section_id), rating: i.rating })),
+    comments, media.map((m) => ({ report_item_id: m.report_item_id, kind: m.kind, upload_state: m.upload_state })),
+  );
+  const publish = () => startPublish(async () => {
+    setChecks(null);
+    const res = await publishReport(data.inspectionId, data.report.id);
+    if (res.error) setError(res.error); else setPublished(new Date().toISOString());
+  });
+  const jumpTo = (itemId: string | null) => {
+    const it = items.find((i) => i.id === itemId);
+    if (it) setSectionId(it.section_id);
+    setChecks(null);
+  };
+
   const section = data.sections.find((s) => s.id === sectionId);
   const sectionItems = items.filter((i) => i.section_id === sectionId);
   const progress = (sid: string) => {
@@ -167,14 +187,21 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
           {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
           <div className="mt-3 flex flex-col gap-2">
             <a href={`/r/${publicToken}/report?preview=1`} target="_blank" className="text-center text-sm text-slate-700 underline">Preview report</a>
-            <Button disabled={publishing || saving > 0} onClick={() => startPublish(async () => {
-              const res = await publishReport(data.inspectionId, data.report.id);
-              if (res.error) setError(res.error); else setPublished(new Date().toISOString());
-            })}>{published ? "Re-publish" : "Publish report"}</Button>
+            <Button disabled={publishing || saving > 0} onClick={() => {
+              const issues = runChecks();
+              if (issues.length || data.aiEnabled) setChecks(issues); else publish();
+            }}>{publishing ? "Publishing…" : published ? "Re-publish" : "Publish report"}</Button>
+            <button type="button" className="text-xs text-slate-600 underline" onClick={() => setChecks(runChecks())}>Check report</button>
             {published && <p className="text-xs text-emerald-700">Published. The client gets it once the agreement is signed and paid.</p>}
           </div>
         </div>
       </aside>
+
+      {checks && (
+        <CheckPanel issues={checks} aiEnabled={data.aiEnabled} reportId={data.report.id} published={!!published}
+          onJump={jumpTo} onClose={() => setChecks(null)} onPublish={publish}
+          findItem={(label) => items.find((i) => `${sectionName(i.section_id)} › ${i.name}` === label)?.id ?? null} />
+      )}
 
       <section className="space-y-4">
         {section?.description && <p className="rounded-md bg-slate-100 p-3 text-xs text-slate-600">{section.description}</p>}
@@ -328,5 +355,72 @@ function DescribeBox({ onSubmit }: { onSubmit: (text: string) => Promise<string 
       <Button type="submit" variant="secondary" disabled={pending || !text.trim()} className="px-3 py-1.5 text-xs">{pending ? "Matching…" : "Suggest comments"}</Button>
       {note && <p className="w-full text-xs text-slate-500">{note}</p>}
     </form>
+  );
+}
+
+function CheckPanel({ issues, aiEnabled, reportId, published, onJump, onClose, onPublish, findItem }: {
+  issues: CheckIssue[]; aiEnabled: boolean; reportId: string; published: boolean;
+  onJump: (itemId: string | null) => void; onClose: () => void; onPublish: () => void; findItem: (label: string) => string | null;
+}) {
+  const [ai, setAi] = useState<ReviewIssue[] | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [checking, start] = useTransition();
+  const errors = issues.filter((i) => i.level === "error").length;
+  return (
+    <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:p-10" onClick={onClose}>
+      <div className="w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Before you publish</h2>
+            <p className="text-sm text-slate-600">{issues.length === 0 ? "No problems found by the automatic checks." : `${issues.length} thing${issues.length === 1 ? "" : "s"} to look at${errors ? `, ${errors} important` : ""}.`}</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-sm text-slate-500">Close</button>
+        </div>
+        {issues.length > 0 && (
+          <ul className="mt-3 max-h-72 space-y-1 overflow-y-auto">
+            {issues.map((x, n) => (
+              <li key={n}>
+                <button type="button" onClick={() => onJump(x.itemId)} className="flex w-full gap-2 rounded px-2 py-1 text-left text-sm hover:bg-slate-50">
+                  <span>{x.level === "error" ? "⛔" : "⚠️"}</span><span>{x.message}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {aiEnabled && (
+          <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50/50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-violet-800">✨ AI proofread</p>
+              {!ai && <Button variant="secondary" className="px-3 py-1 text-xs" disabled={checking} onClick={() => start(async () => {
+                const res = await proofreadReport(reportId);
+                setAiError(res.error ?? null);
+                if (res.issues) setAi(res.issues);
+              })}>{checking ? "Reading the report…" : "Proofread the report"}</Button>}
+            </div>
+            <p className="mt-1 text-xs text-slate-600">Catches contradictions, unclear or overstated comments, missing &ldquo;who should fix it&rdquo;, and typos.</p>
+            {aiError && <p className="mt-2 text-sm text-rose-700">{aiError}</p>}
+            {ai && (ai.length === 0 ? <p className="mt-2 text-sm text-emerald-700">Nothing to fix. It reads well.</p> : (
+              <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+                {ai.map((x, n) => (
+                  <li key={n} className="rounded-md bg-white p-2 text-sm">
+                    <button type="button" className="text-left text-xs font-medium text-slate-500 hover:underline" onClick={() => onJump(findItem(x.item))}>
+                      {x.item}{x.comment_title ? ` · ${x.comment_title}` : ""} · {x.kind.replace("_", " ")}
+                    </button>
+                    <p>{x.problem}</p>
+                    <p className="text-slate-600">Suggestion: {x.suggestion}</p>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Fix first</Button>
+          <Button onClick={onPublish}>{issues.length || (ai && ai.length) ? `${published ? "Re-publish" : "Publish"} anyway` : published ? "Re-publish" : "Publish"}</Button>
+        </div>
+      </div>
+    </div>
   );
 }

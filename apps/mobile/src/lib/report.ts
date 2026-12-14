@@ -1,3 +1,4 @@
+import { checkReport, type CheckIssue } from "@his/shared";
 import { db } from "./powersync/db";
 import { nowIso, uuid } from "./ids";
 import { supabase, WEB_URL } from "./supabase";
@@ -93,4 +94,15 @@ export async function publishReport(reportId: string, inspectionId: string): Pro
   if (!res) return { error: "No connection." };
   const body = (await res.json().catch(() => ({}))) as { error?: string };
   return res.ok ? {} : { error: body.error ?? `Publish failed (${res.status})` };
+}
+
+/** Same pre-publish checks as the web editor, run on the phone's local copy. */
+export async function reportIssues(reportId: string): Promise<CheckIssue[]> {
+  const items = await db.getAll<{ id: string; name: string; section: string; rating: string | null }>(
+    "SELECT i.id, i.name, s.name AS section, i.rating FROM report_items i JOIN report_sections s ON s.id = i.section_id WHERE i.report_id = ? ORDER BY s.sort_order, i.sort_order", [reportId]);
+  const comments = await db.getAll<{ id: string; report_item_id: string; title: string; body: string; severity: string }>(
+    "SELECT id, report_item_id, title, body, severity FROM item_comments WHERE report_id = ?", [reportId]);
+  const media = await db.getAll<{ report_item_id: string | null; kind: string; upload_state: string }>(
+    "SELECT m.report_item_id, m.kind, m.upload_state FROM media m JOIN reports r ON r.inspection_id = m.inspection_id WHERE r.id = ?", [reportId]);
+  return checkReport(items, comments, media);
 }
