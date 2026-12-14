@@ -45,6 +45,7 @@ export default async function SettingsPage() {
               <Field label="Buffer between jobs (minutes)"><Input name="default_buffer_minutes" defaultValue={company.default_buffer_minutes} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_signed_agreement" defaultChecked={company.require_signed_agreement} /> Hold report until agreement is signed</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_payment" defaultChecked={company.require_payment} /> Hold report until paid</label>
+              <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="ai_matching" defaultChecked={company.ai_matching} /> AI comment suggestions: match voice notes and typed notes to your comment library</label>
               <div className="sm:col-span-3"><Button>Save</Button></div>
             </form>
           </Card>

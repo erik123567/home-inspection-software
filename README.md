@@ -61,11 +61,28 @@ company requires it) the agreement is signed *and* the invoice is paid. See
   anything due. Without email/SMS keys, messages stay queued, and anything over 24 hours old is
   dropped rather than sent late.
 
+## AI comment suggestions
+
+- **Voice notes:** an inspector records a note on an item in the mobile app. Once the audio
+  uploads, the server transcribes it (Deepgram, `DEEPGRAM_API_KEY`) and Claude
+  (`ANTHROPIC_API_KEY`, model `claude-opus-5-5`) matches it to the company's own comment
+  library. Matches use the library wording unchanged; if nothing fits, Claude drafts a comment in
+  the same voice. Suggestions appear on the item, on the phone and on the web, to add or dismiss.
+- **Typed notes:** on the web report editor, "Describe what you see" does the same from text.
+- The phone asks for matching right after the upload (`/api/ai/voice-notes`); `/api/cron/ai`
+  (every 5 minutes) picks up anything missed. Each note is claimed before work starts, so the two
+  never double up, and a failing note is retried up to 5 times.
+- The library goes in a cached prompt block, so repeated notes for one company mostly pay the
+  cached rate. Turn it off per company under Settings.
+- Every accept/dismiss is stored on `ai_suggestions.decision`, for measuring and improving matching.
+
 ## Accounts needed to go live
 
 - **Supabase** project (database, auth, storage)
 - **PowerSync Cloud** (free tier) for mobile offline sync, pointed at the Supabase database, with `powersync/sync-config.yaml`
-- **Vercel** (or any Node host) for the web app
+- **Vercel** (or any Node host) for the web app. The 5- and 15-minute cron jobs need a paid
+  Vercel plan; on the free plan, call the two `/api/cron/*` routes from any scheduler instead.
 - **Stripe** for online payments
 - **Postmark or Resend** for email, **Twilio** for SMS
+- **Anthropic** API key for AI comment matching, **Deepgram** for voice-note transcription
 - **Apple Developer** and **Google Play** accounts for the mobile app

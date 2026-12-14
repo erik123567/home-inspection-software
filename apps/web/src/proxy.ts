@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Paths anyone can open without signing in.
-// /api/cron checks its own secret; /api/reports uses a bearer token from the mobile app.
-const PUBLIC_PREFIXES = ["/login", "/auth", "/book", "/r/", "/api/public", "/api/cron", "/api/reports"];
+// /api/cron checks its own secret; /api/reports and /api/ai use a bearer token from the mobile app.
+const PUBLIC_PREFIXES = ["/login", "/auth", "/book", "/r/", "/api/public", "/api/cron", "/api/reports", "/api/ai"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

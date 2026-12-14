@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { db } from "./powersync/db";
-import { supabase } from "./supabase";
+import { supabase, WEB_URL } from "./supabase";
 import { nowIso, uuid } from "./ids";
 
 // Photos, video and voice notes are saved on the phone first and uploaded in the background.
@@ -41,8 +41,9 @@ export async function uploadPendingMedia() {
   if (running) return;
   running = true;
   try {
-    const pending = await db.getAll<{ id: string; storage_path: string; device_path: string | null }>(
-      "SELECT id, storage_path, device_path FROM media WHERE upload_state IN ('pending', 'failed') AND device_path IS NOT NULL ORDER BY created_at LIMIT 20",
+    let audioUploaded = false;
+    const pending = await db.getAll<{ id: string; kind: string; storage_path: string; device_path: string | null }>(
+      "SELECT id, kind, storage_path, device_path FROM media WHERE upload_state IN ('pending', 'failed') AND device_path IS NOT NULL ORDER BY created_at LIMIT 20",
     );
     for (const m of pending) {
       const file = new File(m.device_path!);
@@ -56,7 +57,9 @@ export async function uploadPendingMedia() {
         break;
       }
       await db.execute("UPDATE media SET upload_state = 'uploaded' WHERE id = ?", [m.id]);
+      if (m.kind === "audio") audioUploaded = true;
     }
+    if (audioUploaded) void requestVoiceNoteMatching();
   } finally {
     running = false;
   }
@@ -67,4 +70,16 @@ export async function deleteMedia(id: string) {
   await db.execute("DELETE FROM media WHERE id = ?", [id]);
   if (m?.device_path) { const f = new File(m.device_path); if (f.exists) f.delete(); }
   if (m?.storage_path && m.upload_state === "uploaded") void supabase.storage.from("inspection-media").remove([m.storage_path]);
+}
+
+/**
+ * Asks the server to transcribe and match voice notes now, rather than on its next scheduled pass.
+ * Waits briefly for the voice note row itself to sync first. Failures are fine: the cron job catches up.
+ */
+export async function requestVoiceNoteMatching() {
+  if (!WEB_URL) return;
+  for (let i = 0; i < 10 && (await db.getUploadQueueStats()).count > 0; i++) await new Promise((r) => setTimeout(r, 1000));
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  await fetch(`${WEB_URL}/api/ai/voice-notes`, { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` } }).catch(() => null);
 }

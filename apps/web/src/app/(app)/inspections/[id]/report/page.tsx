@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getContext } from "@/lib/session";
 import { formatAddress } from "@/lib/format";
+import { aiConfigured } from "@/lib/ai/match";
 import { ReportEditor, type EditorData } from "./report-editor";
 
 export const metadata = { title: "Report" };
@@ -19,11 +20,13 @@ export default async function ReportPage({ params }: PageProps<"/inspections/[id
     redirect(`/inspections/${id}/report`);
   }
 
-  const [sections, items, comments, media] = await Promise.all([
+  const [sections, items, comments, media, suggestions, voiceNotes] = await Promise.all([
     supabase.from("report_sections").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("report_items").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("item_comments").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("media").select("*").eq("inspection_id", id).order("sort_order").order("created_at"),
+    supabase.from("ai_suggestions").select("*").eq("inspection_id", id).eq("decision", "pending").order("confidence", { ascending: false }),
+    supabase.from("voice_notes").select("*").eq("inspection_id", id).order("created_at"),
   ]);
   const templateItemIds = (items.data ?? []).map((i) => i.template_item_id).filter((x): x is string => !!x);
   const [library, templateItems] = await Promise.all([
@@ -43,6 +46,9 @@ export default async function ReportPage({ params }: PageProps<"/inspections/[id
     comments: comments.data ?? [],
     media: (media.data ?? []).map((m) => ({ ...m, url: m.storage_path ? urlByPath[m.storage_path] ?? null : null })),
     library: library.data ?? [],
+    suggestions: suggestions.data ?? [],
+    voiceNotes: voiceNotes.data ?? [],
+    aiEnabled: aiConfigured() && company.ai_matching,
     infoFields: Object.fromEntries((templateItems.data ?? []).map((t) => [t.id, (t.info_fields ?? []) as { label: string; options: string[] }[]])),
   };
 

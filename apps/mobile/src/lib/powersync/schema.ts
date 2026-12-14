@@ -50,11 +50,12 @@ const media = new Table({
   storage_path: column.text, device_path: column.text, upload_state: column.text, width: column.integer, height: column.integer,
   duration_ms: column.integer, caption: column.text, taken_at: column.text, sort_order: column.integer, created_at: column.text,
 }, { indexes: { item: ["report_item_id"], state: ["upload_state"] } });
-const voice_notes = new Table({ company_id: column.text, inspection_id: column.text, report_item_id: column.text, media_id: column.text, transcript: column.text, status: column.text, created_at: column.text });
+const voice_notes = new Table({ company_id: column.text, inspection_id: column.text, report_item_id: column.text, media_id: column.text, transcript: column.text, status: column.text, source: column.text, created_at: column.text });
 const ai_suggestions = new Table({
   company_id: column.text, inspection_id: column.text, voice_note_id: column.text, report_item_id: column.text, library_comment_id: column.text,
-  suggested_title: column.text, suggested_body: column.text, confidence: column.real, decision: column.text,
-});
+  suggested_title: column.text, suggested_body: column.text, severity: column.text, location: column.text, reason: column.text,
+  confidence: column.real, decision: column.text, decided_at: column.text,
+}, { indexes: { item: ["report_item_id"] } });
 
 export const AppSchema = new Schema({
   companies, company_members, properties, contacts, services, inspections, inspection_services, inspection_contacts, inspection_inspectors,
