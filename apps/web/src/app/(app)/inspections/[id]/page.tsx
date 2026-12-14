@@ -1,0 +1,191 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getContext } from "@/lib/session";
+import { Badge, Button, Card, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { formatAddress, formatCents, formatDateTime, fullName, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
+import { addNote, recordPayment, setStatus, updateSchedule } from "../actions";
+import { localDate } from "@his/shared";
+
+const ROLE_LABEL: Record<string, string> = { client: "Client", buyer_agent: "Buyer's agent", listing_agent: "Listing agent", attorney: "Attorney", other: "Other" };
+
+export default async function InspectionPage({ params }: PageProps<"/inspections/[id]">) {
+  const { id } = await params;
+  const { supabase, company, isOffice } = await getContext();
+  const tz = company.timezone;
+
+  const { data: i } = await supabase.from("inspections").select(`
+    *, properties(*),
+    inspection_services(*),
+    inspection_contacts(role, contacts(id, first_name, last_name, email, phone, type, agencies(name))),
+    inspection_inspectors(member_id, company_members(display_name, color)),
+    invoices(*, payments(*)),
+    agreements(id, signed_at, sent_at, created_at)
+  `).eq("id", id).maybeSingle();
+  if (!i) notFound();
+
+  const [{ data: release }, { data: events }, { data: members }] = await Promise.all([
+    supabase.rpc("inspection_release_status", { iid: id }).maybeSingle(),
+    supabase.from("events").select("*").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("company_members").select("id, display_name").eq("is_active", true).neq("role", "office").order("display_name"),
+  ]);
+
+  const p = i.properties!;
+  const invoice = i.invoices[0];
+  const agreement = i.agreements[0];
+  const inspector = i.inspection_inspectors[0];
+  const durationMin = i.scheduled_start && i.scheduled_end
+    ? Math.round((+new Date(i.scheduled_end) - +new Date(i.scheduled_start)) / 60000)
+    : i.inspection_services.reduce((t, s) => t + s.duration_minutes, 0) || 180;
+  const timeValue = i.scheduled_start
+    ? new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(i.scheduled_start))
+    : "09:00";
+  const clientLink = `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/r/${i.public_token}`;
+
+  return (
+    <>
+      <PageHeader
+        title={formatAddress(p)}
+        subtitle={<>#{i.number} · {formatDateTime(i.scheduled_start, tz)} · <Badge className={STATUS_STYLE[i.status]}>{STATUS_LABEL[i.status]}</Badge></>}
+        actions={
+          <form action={setStatus} className="flex gap-2">
+            <input type="hidden" name="id" value={i.id} />
+            {i.status === "requested" && isOffice && <Button name="status" value="confirmed">Confirm booking</Button>}
+            {i.status !== "cancelled" && isOffice && <Button variant="secondary" name="status" value="cancelled">Cancel</Button>}
+            {i.status === "cancelled" && isOffice && <Button variant="secondary" name="status" value="confirmed">Restore</Button>}
+          </form>
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card title="Property">
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <Fact label="Sq ft" value={p.square_feet?.toLocaleString()} />
+              <Fact label="Year built" value={p.year_built} />
+              <Fact label="Foundation" value={p.foundation} />
+              <Fact label="Beds / baths" value={p.bedrooms || p.bathrooms ? `${p.bedrooms ?? "?"} / ${p.bathrooms ?? "?"}` : null} />
+            </dl>
+            {i.access_notes && <p className="mt-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900"><strong>Access:</strong> {i.access_notes}</p>}
+            {i.internal_notes && <p className="mt-2 text-sm text-slate-600"><strong>Internal:</strong> {i.internal_notes}</p>}
+          </Card>
+
+          <Card title="People">
+            <ul className="divide-y divide-slate-100 text-sm">
+              {i.inspection_contacts.map((ic) => ic.contacts && (
+                <li key={ic.contacts.id + ic.role} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <Link className="font-medium hover:underline" href={`/contacts/${ic.contacts.id}`}>{fullName(ic.contacts)}</Link>
+                    <span className="ml-2 text-xs text-slate-500">{ROLE_LABEL[ic.role]}{ic.contacts.agencies?.name ? ` · ${ic.contacts.agencies.name}` : ""}</span>
+                  </div>
+                  <div className="flex gap-4 text-slate-600">
+                    {ic.contacts.phone && <a href={`tel:${ic.contacts.phone}`}>{ic.contacts.phone}</a>}
+                    {ic.contacts.email && <a href={`mailto:${ic.contacts.email}`}>{ic.contacts.email}</a>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card title="Services and invoice">
+            <table className="w-full text-sm">
+              <tbody className="divide-y divide-slate-100">
+                {i.inspection_services.map((s) => (
+                  <tr key={s.id}><td className="py-2">{s.name}</td><td className="py-2 text-right tabular-nums">{formatCents(s.price_cents)}</td></tr>
+                ))}
+                {i.discount_cents > 0 && <tr><td className="py-2">Discount</td><td className="py-2 text-right tabular-nums">−{formatCents(i.discount_cents)}</td></tr>}
+                <tr className="font-semibold"><td className="py-2">Total</td><td className="py-2 text-right tabular-nums">{formatCents(i.total_cents ?? 0)}</td></tr>
+                {invoice && <tr><td className="py-2 text-slate-600">Paid</td><td className="py-2 text-right tabular-nums text-slate-600">{formatCents(invoice.amount_paid_cents)}</td></tr>}
+              </tbody>
+            </table>
+            {invoice && isOffice && invoice.status !== "paid" && (
+              <form action={recordPayment} className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
+                <input type="hidden" name="invoice_id" value={invoice.id} />
+                <input type="hidden" name="inspection_id" value={i.id} />
+                <Field label="Amount ($)"><Input name="amount" defaultValue={((invoice.total_cents - invoice.amount_paid_cents) / 100).toFixed(2)} className="w-28" /></Field>
+                <Field label="Method">
+                  <Select name="method" defaultValue="check"><option value="check">Check</option><option value="cash">Cash</option><option value="card">Card (in person)</option><option value="ach">ACH</option><option value="other">Other</option></Select>
+                </Field>
+                <Field label="Note"><Input name="notes" placeholder="Check #" /></Field>
+                <Button variant="secondary">Record payment</Button>
+              </form>
+            )}
+          </Card>
+
+          <Card title="Activity">
+            <form action={addNote} className="mb-4 flex gap-2">
+              <input type="hidden" name="id" value={i.id} />
+              <Textarea name="note" placeholder="Add a note" className="min-h-10" />
+              <Button variant="secondary">Add</Button>
+            </form>
+            <ul className="space-y-2 text-sm">
+              {(events ?? []).map((e) => (
+                <li key={e.id} className="flex gap-3">
+                  <span className="w-36 shrink-0 text-xs text-slate-500">{formatDateTime(e.created_at, tz)}</span>
+                  <span>{describeEvent(e.type, e.data as Record<string, unknown>)}{e.actor_label ? <span className="text-slate-500"> · {e.actor_label}</span> : null}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card title="Report release">
+            <ul className="space-y-2 text-sm">
+              <Check ok={!!release?.agreement_signed} label={agreement ? (agreement.signed_at ? `Agreement signed ${formatDateTime(agreement.signed_at, tz)}` : "Agreement not signed yet") : "No agreement"} required={company.require_signed_agreement} />
+              <Check ok={!!release?.paid} label={release?.paid ? "Paid in full" : "Not paid yet"} required={company.require_payment} />
+              <Check ok={!!release?.is_published} label={release?.is_published ? "Report published" : "Report not published"} required />
+            </ul>
+            <p className="mt-3 text-xs text-slate-500">The client sees the report only when every required item is done.</p>
+            <div className="mt-3">
+              <Field label="Client link (agreement, payment, report)"><Input readOnly value={clientLink} /></Field>
+            </div>
+          </Card>
+
+          {isOffice && (
+            <Card title="Schedule">
+              <form action={updateSchedule} className="grid gap-3">
+                <input type="hidden" name="id" value={i.id} />
+                <Field label="Date"><Input type="date" name="date" defaultValue={i.scheduled_start ? localDate(new Date(i.scheduled_start), tz) : ""} /></Field>
+                <Field label="Start"><Input type="time" name="time" step={900} defaultValue={timeValue} /></Field>
+                <Field label="Duration (minutes)"><Input name="duration_minutes" inputMode="numeric" defaultValue={durationMin} /></Field>
+                <Field label="Inspector">
+                  <Select name="member_id" defaultValue={inspector?.member_id ?? ""}>
+                    <option value="">Unassigned</option>
+                    {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+                  </Select>
+                </Field>
+                <Button variant="secondary">Save schedule</Button>
+              </form>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: unknown }) {
+  return <div><dt className="text-xs text-slate-500">{label}</dt><dd className="font-medium capitalize">{value == null || value === "" ? "—" : String(value)}</dd></div>;
+}
+
+function Check({ ok, label, required }: { ok: boolean; label: string; required: boolean }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${ok ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-500"}`}>{ok ? "✓" : ""}</span>
+      <span className={required || ok ? "" : "text-slate-400"}>{label}{!required && " (not required)"}</span>
+    </li>
+  );
+}
+
+function describeEvent(type: string, data: Record<string, unknown>) {
+  switch (type) {
+    case "inspection.created": return `Inspection created (${String(data.source ?? "office")})`;
+    case "inspection.rescheduled": return "Schedule changed";
+    case "inspection.confirmed": return "Booking confirmed";
+    case "inspection.cancelled": return "Inspection cancelled";
+    case "payment.recorded": return `Payment recorded: ${formatCents(Number(data.amount_cents ?? 0))} (${String(data.method)})`;
+    case "agreement.signed": return "Agreement signed";
+    case "note": return String(data.note ?? "");
+    default: return type;
+  }
+}

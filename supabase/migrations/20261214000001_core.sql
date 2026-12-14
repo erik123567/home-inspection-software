@@ -410,11 +410,14 @@ create policy time_off_own on public.time_off for all
   with check (member_id = public.my_member_id(company_id));
 
 alter table public.inspections enable row level security;
-create policy inspections_select on public.inspections for select using (public.can_see_inspection(id));
+-- Uses the row's own columns (not can_see_inspection) so INSERT ... RETURNING can see the new row.
+create policy inspections_select on public.inspections for select
+  using (public.has_role(company_id, array['owner','office']::public.member_role[]) or public.is_assigned(id));
 create policy inspections_insert on public.inspections for insert
   with check (public.has_role(company_id, array['owner','office']::public.member_role[]));
 create policy inspections_update on public.inspections for update
-  using (public.can_see_inspection(id)) with check (public.is_member(company_id));
+  using (public.has_role(company_id, array['owner','office']::public.member_role[]) or public.is_assigned(id))
+  with check (public.is_member(company_id));
 create policy inspections_delete on public.inspections for delete
   using (public.has_role(company_id, array['owner','office']::public.member_role[]));
 

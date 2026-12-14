@@ -1,0 +1,116 @@
+"use server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createOrder, loadBusy, priceOrder, type PropertyInput } from "@/lib/orders";
+import { openSlots, zonedToUtc, type Quote } from "@his/shared";
+
+// Public, unauthenticated actions for the online booking page. They use the service-role
+// client, so every input is validated here and only the booking company's public data is returned.
+
+type PublicCompany = { id: string; timezone: string; booking_lead_hours: number; booking_slot_minutes: number; default_buffer_minutes: number; name: string };
+
+async function bookableCompany(slug: string): Promise<PublicCompany | null> {
+  const db = createAdminClient();
+  const { data } = await db.from("companies")
+    .select("id, name, timezone, booking_enabled, booking_lead_hours, booking_slot_minutes, default_buffer_minutes")
+    .eq("slug", slug).maybeSingle();
+  return data && data.booking_enabled ? data : null;
+}
+
+async function onlineServiceIds(companyId: string, ids: string[]) {
+  const db = createAdminClient();
+  const { data } = await db.from("services").select("id").eq("company_id", companyId).eq("is_active", true).eq("show_online", true).in("id", ids.slice(0, 20));
+  const ok = new Set((data ?? []).map((s) => s.id));
+  return ids.filter((id) => ok.has(id));
+}
+
+export type PublicProperty = Pick<PropertyInput, "square_feet" | "year_built" | "foundation">;
+
+export async function getQuote(slug: string, serviceIds: string[], property: PublicProperty): Promise<Quote | null> {
+  const company = await bookableCompany(slug);
+  if (!company) return null;
+  const ids = await onlineServiceIds(company.id, serviceIds);
+  return priceOrder(createAdminClient(), company.id, ids, property);
+}
+
+export async function getSlots(slug: string, date: string, durationMinutes: number): Promise<{ start: string }[]> {
+  const company = await bookableCompany(slug);
+  if (!company || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const db = createAdminClient();
+  const { data: hours } = await db.from("availability_rules")
+    .select("member_id, weekday, start_time, end_time, max_inspections, company_members!inner(is_active, role)")
+    .eq("company_id", company.id).eq("company_members.is_active", true).neq("company_members.role", "office");
+  const dayStart = zonedToUtc(date, "00:00", company.timezone);
+  const busy = await loadBusy(db, company.id, dayStart, new Date(dayStart.getTime() + 86_400_000));
+  const slots = openSlots(
+    (hours ?? []).map((h) => ({ memberId: h.member_id, weekday: h.weekday, startTime: h.start_time, endTime: h.end_time, maxInspections: h.max_inspections })),
+    busy,
+    { date, timeZone: company.timezone, durationMinutes: Math.max(60, Math.min(durationMinutes, 600)), slotMinutes: company.booking_slot_minutes,
+      bufferMinutes: company.default_buffer_minutes, leadHours: company.booking_lead_hours },
+  );
+  return slots.map((s) => ({ start: s.start.toISOString() }));
+}
+
+export type BookingRequest = {
+  slug: string;
+  serviceIds: string[];
+  property: PropertyInput;
+  start: string;
+  bookedBy: "client" | "agent";
+  client: { first_name: string; last_name: string; email: string; phone: string };
+  agent?: { first_name: string; last_name: string; email: string; phone: string } | null;
+  notes?: string;
+  website?: string; // honeypot
+};
+
+export async function submitBooking(req: BookingRequest): Promise<{ error?: string; token?: string }> {
+  if (req.website) return { error: "Something went wrong." }; // bot
+  const company = await bookableCompany(req.slug);
+  if (!company) return { error: "Online booking is not available." };
+  const ids = await onlineServiceIds(company.id, req.serviceIds);
+  if (!ids.length) return { error: "Choose a service." };
+  const p = req.property;
+  if (!p.street?.trim() || !p.city?.trim() || !p.postal_code?.trim()) return { error: "Enter the full property address." };
+  const email = req.client.email.trim();
+  if (!req.client.first_name.trim() || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter the client's name and a valid email." };
+
+  const db = createAdminClient();
+  const q = await priceOrder(db, company.id, ids, p);
+  const start = new Date(req.start);
+  if (Number.isNaN(start.getTime())) return { error: "Pick a time." };
+
+  // Re-check the slot is still open and pick the inspector server-side.
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: company.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(start);
+  const { data: hours } = await db.from("availability_rules")
+    .select("member_id, weekday, start_time, end_time, max_inspections, company_members!inner(is_active, role)")
+    .eq("company_id", company.id).eq("company_members.is_active", true).neq("company_members.role", "office");
+  const dayStart = zonedToUtc(date, "00:00", company.timezone);
+  const busy = await loadBusy(db, company.id, dayStart, new Date(dayStart.getTime() + 86_400_000));
+  const slot = openSlots(
+    (hours ?? []).map((h) => ({ memberId: h.member_id, weekday: h.weekday, startTime: h.start_time, endTime: h.end_time, maxInspections: h.max_inspections })),
+    busy,
+    { date, timeZone: company.timezone, durationMinutes: Math.max(60, q.durationMinutes), slotMinutes: company.booking_slot_minutes,
+      bufferMinutes: company.default_buffer_minutes, leadHours: company.booking_lead_hours },
+  ).find((s) => s.start.getTime() === start.getTime());
+  if (!slot) return { error: "That time was just taken. Please pick another." };
+
+  try {
+    const { publicToken } = await createOrder(db, {
+      companyId: company.id,
+      property: { ...p, state_code: (p.state_code || "MD").toUpperCase().slice(0, 2) },
+      serviceIds: ids,
+      client: { first_name: req.client.first_name.trim(), last_name: req.client.last_name.trim(), email, phone: req.client.phone.trim() || null },
+      buyerAgent: req.agent && (req.agent.first_name || req.agent.email)
+        ? { first_name: req.agent.first_name.trim(), last_name: req.agent.last_name.trim(), email: req.agent.email.trim() || null, phone: req.agent.phone.trim() || null }
+        : null,
+      start,
+      memberId: slot.memberIds[0] ?? null,
+      status: "confirmed",
+      source: req.bookedBy === "agent" ? "agent" : "online",
+      accessNotes: req.notes?.slice(0, 2000) || null,
+      actorLabel: req.bookedBy === "agent" ? "Agent (online booking)" : "Client (online booking)",
+    });
+    return { token: publicToken };
+  } catch {
+    return { error: "We couldn't save your booking. Please call us." };
+  }
+}
