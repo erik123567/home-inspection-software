@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { enqueueForTrigger, sendDue } from "@/lib/messaging";
 import { aiConfigured } from "@/lib/ai/match";
 import { processVoiceNotes } from "@/lib/ai/voice-notes";
+import { draftSummary } from "@/lib/ai/summary";
 import { reportAsText, reviewReport, type ReviewIssue } from "@/lib/ai/review";
 import type { Tables } from "@his/db";
 
@@ -64,4 +65,29 @@ export async function proofreadReport(reportId: string): Promise<{ error?: strin
     console.error("proofread", e);
     return { error: "Couldn't run the AI check right now. Try again in a minute." };
   }
+}
+
+/** AI draft of the report overview. Returned to the editor; nothing is saved until the inspector saves it. */
+export async function draftReportSummary(reportId: string): Promise<{ error?: string; text?: string }> {
+  const { supabase } = await getContext();
+  if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
+  const [sections, items, comments] = await Promise.all([
+    supabase.from("report_sections").select("id, name").eq("report_id", reportId).order("sort_order"),
+    supabase.from("report_items").select("id, section_id, name, rating, info_values, notes").eq("report_id", reportId).order("sort_order"),
+    supabase.from("item_comments").select("report_item_id, title, body, severity, location").eq("report_id", reportId).order("sort_order"),
+  ]);
+  if (!sections.data?.length) return { error: "Report not found" };
+  if (!comments.data?.length) return { text: "No significant issues were noted during the inspection." };
+  try {
+    return { text: await draftSummary(reportAsText(sections.data, items.data ?? [], comments.data ?? [])) };
+  } catch (e) {
+    console.error("summary", e);
+    return { error: "Couldn't draft the summary right now. Try again in a minute." };
+  }
+}
+
+export async function saveReportSummary(reportId: string, text: string): Promise<{ error?: string }> {
+  const { supabase } = await getContext();
+  const { error } = await supabase.from("reports").update({ summary_note: text.trim().slice(0, 8000) || null }).eq("id", reportId);
+  return error ? { error: error.message } : {};
 }

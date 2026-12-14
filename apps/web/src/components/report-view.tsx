@@ -43,6 +43,12 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
 
       <section className="border-b border-slate-200 p-8 [break-after:page]">
         <h2 className="mb-4 text-xl font-semibold">Summary</h2>
+        {report.summary_note && (
+          <div className="mb-6 space-y-1 rounded-lg bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+            {report.summary_note.split("\n").map((line, k) => line.trim() ? <p key={k} className={/:$/.test(line.trim()) ? "pt-2 font-semibold" : line.startsWith("•") ? "pl-3 -indent-3" : ""}>{line}</p> : null)}
+          </div>
+        )}
+        {summary.length > 0 && report.summary_note && <h3 className="mb-3 font-semibold">Significant items</h3>}
         {summary.length === 0 ? <p className="text-sm text-slate-600">No significant items were noted.</p> : (
           <ol className="space-y-3">
             {summary.map((s) => (

@@ -4,6 +4,7 @@ import { getContext } from "@/lib/session";
 import { formatAddress } from "@/lib/format";
 import { aiConfigured } from "@/lib/ai/match";
 import { ReportEditor, type EditorData } from "./report-editor";
+import { SummaryEditor } from "./summary-editor";
 
 export const metadata = { title: "Report" };
 
@@ -60,6 +61,7 @@ export default async function ReportPage({ params }: PageProps<"/inspections/[id
           <h1 className="text-2xl font-semibold">Report</h1>
         </div>
       </div>
+      <SummaryEditor reportId={report!.id} initial={report!.summary_note ?? ""} aiEnabled={data.aiEnabled} />
       <ReportEditor data={data} publicToken={insp.public_token} />
     </div>
   );
