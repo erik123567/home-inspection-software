@@ -76,7 +76,7 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
               const photos = media.filter((m) => m.report_item_id === it.id && m.url);
               const info = Object.entries((it.info_values ?? {}) as Record<string, string>).filter(([, v]) => v);
               return (
-                <div key={it.id} className="[break-inside:avoid-page]">
+                <div key={it.id} id={`item-${it.id}`} className="scroll-mt-14 [break-inside:avoid-page]">
                   <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-1">
                     <h3 className="font-semibold">{it.name}</h3>
                     <span className={`text-xs ${it.rating === "deficient" ? "font-semibold text-rose-700" : "text-slate-500"}`}>{it.rating ? RATING[it.rating] : "Not rated"}</span>

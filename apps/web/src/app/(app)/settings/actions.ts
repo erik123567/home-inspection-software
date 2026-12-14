@@ -20,6 +20,7 @@ export async function saveCompany(form: FormData) {
     require_signed_agreement: form.get("require_signed_agreement") === "on",
     require_payment: form.get("require_payment") === "on",
     ai_matching: form.get("ai_matching") === "on",
+    report_qa: form.get("report_qa") === "on",
     review_url: (() => { const u = str(form.get("review_url")); return u && /^https:\/\/\S+$/.test(u) ? u : null; })(),
   }).eq("id", company.id);
   revalidatePath("/", "layout");

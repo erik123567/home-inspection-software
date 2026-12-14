@@ -49,6 +49,7 @@ export default async function SettingsPage() {
                 <Input name="review_url" type="url" defaultValue={company.review_url ?? ""} placeholder="https://g.page/r/…/review" />
               </Field>
               <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="ai_matching" defaultChecked={company.ai_matching} /> AI comment suggestions: match voice notes and typed notes to your comment library</label>
+              <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="report_qa" defaultChecked={company.report_qa} /> &ldquo;Ask about your report&rdquo;: clients and buyer&apos;s agents can ask questions, answered by AI only from the report</label>
               <div className="sm:col-span-3"><Button>Save</Button></div>
             </form>
           </Card>
