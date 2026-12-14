@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { notifyBooked } from "@/lib/messaging";
+import { notifyBooked, notifyRescheduled } from "@/lib/messaging";
 import { getContext, requireOffice } from "@/lib/session";
 import { createOrder, priceOrder, type PropertyInput } from "@/lib/orders";
 import { int, str, centsFromDollars } from "@/lib/format";
@@ -82,6 +82,8 @@ export async function updateSchedule(form: FormData) {
   const memberId = str(form.get("member_id"));
   const start = date && time ? zonedToUtc(date, time, company.timezone) : null;
   const end = start ? new Date(start.getTime() + minutes * 60_000) : null;
+  const { data: before } = await supabase.from("inspections").select("scheduled_start").eq("id", id).maybeSingle();
+  const moved = !!start && !!before?.scheduled_start && new Date(before.scheduled_start).getTime() !== start.getTime();
 
   await supabase.from("inspections").update({
     scheduled_start: start?.toISOString() ?? null, scheduled_end: end?.toISOString() ?? null,
@@ -91,7 +93,61 @@ export async function updateSchedule(form: FormData) {
   if (memberId) await supabase.from("inspection_inspectors").insert({ company_id: company.id, inspection_id: id, member_id: memberId });
   await supabase.from("events").insert({ company_id: company.id, inspection_id: id, actor_user_id: userId, type: "inspection.rescheduled",
     data: { start: start?.toISOString() ?? null, member_id: memberId } });
+  if (moved && form.get("notify") === "on") after(() => notifyRescheduled(id));
   revalidatePath(`/inspections/${id}`);
+}
+
+type MoveCheck = { ok: boolean; error?: string; label?: string; conflicts: string[] };
+
+/** What happens if an inspection is dragged to a new time: the new time and anything it overlaps. */
+export async function checkMove(id: string, date: string, time: string, memberId?: string | null): Promise<MoveCheck> {
+  const { supabase, company } = await requireOffice();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, error: "Bad time.", conflicts: [] };
+  const { data: j } = await supabase.from("inspections").select("id, number, scheduled_start, scheduled_end, inspection_inspectors(member_id)").eq("id", id).maybeSingle();
+  if (!j?.scheduled_start) return { ok: false, error: "Inspection not found.", conflicts: [] };
+  const minutes = j.scheduled_end ? (+new Date(j.scheduled_end) - +new Date(j.scheduled_start)) / 60_000 : 180;
+  const start = zonedToUtc(date, time, company.timezone);
+  const end = new Date(start.getTime() + minutes * 60_000);
+  const members = memberId ? [memberId] : j.inspection_inspectors.map((a) => a.member_id);
+  const conflicts: string[] = [];
+  if (members.length) {
+    const [{ data: overlapping }, { data: off }] = await Promise.all([
+      supabase.from("inspections").select("number, scheduled_start, properties(street), inspection_inspectors!inner(member_id)")
+        .neq("id", id).neq("status", "cancelled").in("inspection_inspectors.member_id", members)
+        .lt("scheduled_start", end.toISOString()).gt("scheduled_end", start.toISOString()),
+      supabase.from("time_off").select("reason, member_id").in("member_id", members).lt("starts_at", end.toISOString()).gt("ends_at", start.toISOString()),
+    ]);
+    for (const o of overlapping ?? []) conflicts.push(`Overlaps #${o.number} at ${new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(o.scheduled_start!))} (${o.properties?.street ?? ""})`);
+    for (const t of off ?? []) conflicts.push(`Inspector has time off${t.reason ? ` (${t.reason})` : ""}`);
+  }
+  const label = new Intl.DateTimeFormat("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(start);
+  return { ok: true, label: `#${j.number} to ${label}`, conflicts };
+}
+
+/** Moves an inspection to a new start time (same length), optionally to another inspector, and tells people if asked. */
+export async function moveInspection(id: string, date: string, time: string, notify: boolean, memberId?: string | null): Promise<{ error?: string }> {
+  const { supabase, company, userId } = await requireOffice();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Bad time." };
+  const { data: j } = await supabase.from("inspections").select("scheduled_start, scheduled_end, status, inspection_inspectors(member_id)").eq("id", id).maybeSingle();
+  if (!j?.scheduled_start) return { error: "Inspection not found." };
+  if (["completed", "published", "cancelled"].includes(j.status)) return { error: "This inspection is already done or cancelled." };
+  const minutes = j.scheduled_end ? (+new Date(j.scheduled_end) - +new Date(j.scheduled_start)) / 60_000 : 180;
+  const start = zonedToUtc(date, time, company.timezone);
+  const { error } = await supabase.from("inspections").update({
+    scheduled_start: start.toISOString(), scheduled_end: new Date(start.getTime() + minutes * 60_000).toISOString(),
+  }).eq("id", id);
+  if (error) return { error: error.message };
+  const reassign = memberId && !j.inspection_inspectors.some((a) => a.member_id === memberId);
+  if (reassign) {
+    await supabase.from("inspection_inspectors").delete().eq("inspection_id", id);
+    await supabase.from("inspection_inspectors").insert({ company_id: company.id, inspection_id: id, member_id: memberId });
+  }
+  await supabase.from("events").insert({ company_id: company.id, inspection_id: id, actor_user_id: userId, type: "inspection.rescheduled",
+    data: { start: start.toISOString(), from: j.scheduled_start, ...(reassign ? { member_id: memberId } : {}), via: "calendar" } });
+  if (notify && start.getTime() !== new Date(j.scheduled_start).getTime()) after(() => notifyRescheduled(id));
+  revalidatePath("/calendar");
+  revalidatePath(`/inspections/${id}`);
+  return {};
 }
 
 export async function setStatus(form: FormData) {

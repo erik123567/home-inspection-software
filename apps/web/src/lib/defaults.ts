@@ -83,6 +83,10 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
         body: "Hi {{recipient_first_name}},\n\nThe inspection at {{property_address}} is booked for {{inspection_date}} with {{inspector_name}}.\n\nDetails, documents and the report: {{client_portal_link}}\n\nThank you,\n{{company_name}}" },
       { company_id: companyId, name: "Reminder (24 hours before)", channel: "email", subject: "Reminder: inspection tomorrow at {{property_address}}",
         body: "Hi {{recipient_first_name}},\n\nReminder: the inspection at {{property_address}} is {{inspection_date}}. If you haven't yet, please sign the agreement: {{client_portal_link}}\n\n{{company_name}}" },
+      { company_id: companyId, name: "Inspection rescheduled", channel: "email", subject: "New time: inspection at {{property_address}}",
+        body: "Hi {{recipient_first_name}},\n\nThe inspection at {{property_address}} has moved to {{inspection_date}} with {{inspector_name}}.\n\nDetails: {{client_portal_link}}\n\nQuestions? Call {{company_phone}}.\n{{company_name}}" },
+      { company_id: companyId, name: "Review request", channel: "email", subject: "How did we do?",
+        body: "Hi {{recipient_first_name}},\n\nThank you for choosing {{company_name}} for {{property_address}}. If we were helpful, a short review means a lot to a small business: {{review_link}}\n\nAnd if anything in the report is unclear, just reply to this email.\n\n{{inspector_name}}" },
       { company_id: companyId, name: "Report ready", channel: "email", subject: "Your inspection report for {{property_address}}",
         body: "Hi {{recipient_first_name}},\n\nThe inspection report for {{property_address}} is ready: {{report_link}}\n\n{{company_name}}" },
     ])
@@ -92,8 +96,13 @@ export async function seedCompanyDefaults(supabase: SupabaseClient<Database>, co
   const conf = byName("Booking confirmation");
   const rem = byName("Reminder (24 hours before)");
   const ready = byName("Report ready");
+  const moved = byName("Inspection rescheduled");
+  const review = byName("Review request");
   if (conf) automations.push({ company_id: companyId, name: "Send confirmation when booked", trigger: "booked", recipients: ["client", "buyer_agent"], message_template_id: conf });
   if (rem) automations.push({ company_id: companyId, name: "Remind client 24h before", trigger: "before_inspection", offset_minutes: -1440, recipients: ["client"], message_template_id: rem });
   if (ready) automations.push({ company_id: companyId, name: "Report ready", trigger: "published", recipients: ["client", "buyer_agent"], message_template_id: ready });
+  if (moved) automations.push({ company_id: companyId, name: "Tell client and agent when the time changes", trigger: "rescheduled", recipients: ["client", "buyer_agent"], message_template_id: moved });
+  // Sent only once a review link is set in Settings.
+  if (review) automations.push({ company_id: companyId, name: "Ask for a review 2 days after", trigger: "after_inspection", offset_minutes: 2880, recipients: ["client"], message_template_id: review });
   if (automations.length) await supabase.from("automations").insert(automations, { defaultToNull: false });
 }

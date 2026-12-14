@@ -64,7 +64,7 @@ const ROLE_FOR_RECIPIENT: Record<string, string> = { client: "client", buyer_age
 
 const INSPECTION_FOR_MESSAGES = `
   id, company_id, scheduled_start, status, public_token, published_at,
-  companies(name, timezone, email, phone),
+  companies(name, timezone, email, phone, review_url),
   properties(street, unit, city, state_code, postal_code),
   inspection_contacts(role, contacts(id, first_name, last_name, email, phone, email_opt_in, sms_opt_in, portal_token)),
   inspection_inspectors(company_members(display_name, email, phone))
@@ -93,17 +93,18 @@ function mergeValues(i: MsgInspection) {
     inspector_name: inspector?.display_name,
     client_portal_link: `${site}/r/${i.public_token}`,
     report_link: `${site}/r/${i.public_token}`,
+    review_link: i.companies?.review_url ?? "",
   };
 }
 
 /** Queues the messages of every active automation with this trigger for one inspection. */
-export async function enqueueForTrigger(db: DB, inspectionId: string, trigger: Trigger, sendAt = new Date()) {
+export async function enqueueForTrigger(db: DB, inspectionId: string, trigger: Trigger, sendAt = new Date(), occurrence = "") {
   const i = await loadInspection(db, inspectionId);
   if (!i) return 0;
   const { data: automations } = await db.from("automations").select("*, message_templates(*)")
     .eq("company_id", i.company_id).eq("trigger", trigger).eq("is_active", true);
   let queued = 0;
-  for (const a of automations ?? []) queued += await enqueueAutomation(db, i, a, sendAt);
+  for (const a of automations ?? []) queued += await enqueueAutomation(db, i, a, sendAt, occurrence);
   return queued;
 }
 
@@ -111,10 +112,13 @@ async function enqueueAutomation(
   db: DB, i: MsgInspection,
   a: Tables<"automations"> & { message_templates: Tables<"message_templates"> | null },
   sendAt: Date,
+  occurrence = "",
 ) {
   const tmpl = a.message_templates;
   if (!tmpl) return 0;
   const values = mergeValues(i);
+  // A review request with no review link set up would be an empty ask: skip it.
+  if (/\{\{\s*review_link\s*\}\}/.test(`${tmpl.subject ?? ""} ${tmpl.body}`) && !values.review_link) return 0;
   const rows: Database["public"]["Tables"]["messages"]["Insert"][] = [];
 
   for (const r of a.recipients) {
@@ -122,7 +126,7 @@ async function enqueueAutomation(
       const m = i.inspection_inspectors[0]?.company_members;
       const to = tmpl.channel === "sms" ? m?.phone : m?.email;
       if (to) rows.push({ company_id: i.company_id, inspection_id: i.id, automation_id: a.id, channel: tmpl.channel, to_address: to,
-        subject: tmpl.subject ? renderMergeFields(tmpl.subject, values) : null, body: renderMergeFields(tmpl.body, values), send_at: sendAt.toISOString() });
+        subject: tmpl.subject ? renderMergeFields(tmpl.subject, values) : null, body: renderMergeFields(tmpl.body, values), send_at: sendAt.toISOString(), occurrence });
       continue;
     }
     const role = ROLE_FOR_RECIPIENT[r];
@@ -137,12 +141,12 @@ async function enqueueAutomation(
         ? { ...values, recipient_first_name: c.first_name }
         : { ...values, recipient_first_name: c.first_name, client_portal_link: agentLink, report_link: agentLink, agent_portal_link: agentLink };
       rows.push({ company_id: i.company_id, inspection_id: i.id, contact_id: c.id, automation_id: a.id, channel: tmpl.channel, to_address: to,
-        subject: tmpl.subject ? renderMergeFields(tmpl.subject, personal) : null, body: renderMergeFields(tmpl.body, personal), send_at: sendAt.toISOString() });
+        subject: tmpl.subject ? renderMergeFields(tmpl.subject, personal) : null, body: renderMergeFields(tmpl.body, personal), send_at: sendAt.toISOString(), occurrence });
     }
   }
   if (!rows.length) return 0;
   // The unique index on (automation_id, inspection_id, to_address) makes this idempotent.
-  const { data } = await db.from("messages").upsert(rows, { onConflict: "automation_id,inspection_id,to_address", ignoreDuplicates: true }).select("id");
+  const { data } = await db.from("messages").upsert(rows, { onConflict: "automation_id,inspection_id,to_address,occurrence", ignoreDuplicates: true }).select("id");
   return data?.length ?? 0;
 }
 
@@ -160,7 +164,7 @@ export async function scheduleTimeBased(db: DB, now = new Date()) {
     // Fire when scheduled_start + offset is in the last 6 hours (catches missed runs, never re-sends thanks to the unique index).
     const windowEnd = new Date(now.getTime() - a.offset_minutes * 60_000);
     const windowStart = new Date(windowEnd.getTime() - 6 * 3_600_000);
-    const { data: candidates } = await db.from("inspections").select("id, status")
+    const { data: candidates } = await db.from("inspections").select("id, status, scheduled_start")
       .eq("company_id", a.company_id).in("status", ["confirmed", "in_progress", "completed", "published"])
       .gte("scheduled_start", windowStart.toISOString()).lt("scheduled_start", windowEnd.toISOString());
     for (const c of candidates ?? []) {
@@ -170,7 +174,7 @@ export async function scheduleTimeBased(db: DB, now = new Date()) {
         if (a.trigger === "unpaid" && rel?.paid) continue;
       }
       const i = await loadInspection(db, c.id);
-      if (i) queued += await enqueueAutomation(db, i, a, now);
+      if (i) queued += await enqueueAutomation(db, i, a, now, c.scheduled_start ?? "");
     }
   }
   return queued;
@@ -206,5 +210,14 @@ export async function sendDue(db: DB, now = new Date(), limit = 100) {
 export async function notifyBooked(inspectionId: string) {
   const db = createAdminClient();
   await enqueueForTrigger(db, inspectionId, "booked");
+  await sendDue(db);
+}
+
+/** Queue and try to send the "rescheduled" messages for the inspection's new time. */
+export async function notifyRescheduled(inspectionId: string) {
+  const db = createAdminClient();
+  const { data } = await db.from("inspections").select("scheduled_start").eq("id", inspectionId).maybeSingle();
+  if (!data?.scheduled_start) return;
+  await enqueueForTrigger(db, inspectionId, "rescheduled", new Date(), data.scheduled_start);
   await sendDue(db);
 }

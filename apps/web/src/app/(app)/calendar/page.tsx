@@ -3,6 +3,7 @@ import { getContext } from "@/lib/session";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { formatAddress, formatTime, fullName } from "@/lib/format";
 import { localDate, weekdayOf, zonedToUtc } from "@his/shared";
+import { RescheduleBoard } from "./reschedule-board";
 
 export const metadata = { title: "Calendar" };
 
@@ -66,6 +67,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           </Link>
         ))}
       </div>
+      <RescheduleBoard hourPx={HOUR_PX} memberId={memberFilter || undefined}>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <div className="grid min-w-[56rem]" style={{ gridTemplateColumns: "3.5rem repeat(7, 1fr)" }}>
           <div />
@@ -86,7 +88,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
               <div key={d} className="relative border-l border-slate-200" style={{ height: hours.length * HOUR_PX }}>
                 {hours.map((h) => (
                   isOffice
-                    ? <Link key={h} href={`/inspections/new?date=${d}&time=${String(h).padStart(2, "0")}:00`} className="block border-b border-slate-100 hover:bg-slate-50" style={{ height: HOUR_PX }} aria-label={`Book ${d} ${h}:00`} />
+                    ? <Link key={h} data-date={d} data-hour={h} draggable={false} href={`/inspections/new?date=${d}&time=${String(h).padStart(2, "0")}:00`} className="block border-b border-slate-100 hover:bg-slate-50" style={{ height: HOUR_PX }} aria-label={`Book ${d} ${h}:00`} />
                     : <div key={h} className="border-b border-slate-100" style={{ height: HOUR_PX }} />
                 ))}
                 {dayOff.length > 0 && <div className="absolute inset-x-0 top-0 bg-slate-100/80 px-1 py-0.5 text-[10px] text-slate-500">Time off</div>}
@@ -96,7 +98,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                   const who = j.inspection_inspectors[0]?.company_members;
                   const client = j.inspection_contacts.find((c) => c.role === "client")?.contacts;
                   return (
-                    <Link key={j.id} href={`/inspections/${j.id}`}
+                    <Link key={j.id} href={`/inspections/${j.id}`} data-job-id={j.id}
+                      draggable={isOffice && !["completed", "published"].includes(j.status)}
                       className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-1.5 py-1 text-[11px] leading-tight shadow-sm hover:z-10 hover:shadow ${j.status === "requested" ? "bg-amber-50" : "bg-white"}`}
                       style={{ top: Math.max(top, 0), height: Math.max(len * HOUR_PX - 2, 24), borderColor: who?.color ?? "#94a3b8" }}>
                       <p className="font-semibold">{formatTime(j.scheduled_start!, tz)}{j.status === "requested" && " · request"}</p>
@@ -110,7 +113,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           })}
         </div>
       </div>
-      {isOffice && <p className="mt-2 text-xs text-slate-500">Click an empty hour to book it.</p>}
+      </RescheduleBoard>
+      {isOffice && <p className="mt-2 text-xs text-slate-500">Click an empty hour to book it. Drag an inspection to move it.</p>}
     </>
   );
 }

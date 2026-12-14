@@ -171,6 +171,7 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
                     {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
                   </Select>
                 </Field>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" defaultChecked /> Tell the client and agent if the time changes</label>
                 <Button variant="secondary">Save schedule</Button>
               </form>
             </Card>

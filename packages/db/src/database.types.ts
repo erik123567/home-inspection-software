@@ -219,28 +219,28 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": string | null,"agent_report_access": boolean,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
+                    "address": string | null,"agent_report_access": boolean,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"require_payment": boolean,"require_signed_agreement": boolean,"review_url": string | null,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
                   ]
                 },"company_members": {
                   Row: {
-                    "color": string,"company_id": string,"created_at": string,"display_name": string,"email": string | null,"id": string,"is_active": boolean,"license_number": string | null,"phone": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string,"user_id": string
+                    "calendar_token": string,"color": string,"company_id": string,"created_at": string,"display_name": string,"email": string | null,"id": string,"is_active": boolean,"license_number": string | null,"phone": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "color"?: string,"company_id": string,"created_at"?: string,"display_name": string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id": string
+                    "calendar_token"?: string,"color"?: string,"company_id": string,"created_at"?: string,"display_name": string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "color"?: string,"company_id"?: string,"created_at"?: string,"display_name"?: string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id"?: string
+                    "calendar_token"?: string,"color"?: string,"company_id"?: string,"created_at"?: string,"display_name"?: string,"email"?: string | null,"id"?: string,"is_active"?: boolean,"license_number"?: string | null,"phone"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -575,14 +575,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "automation_id": string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id": string | null,"created_at": string,"error": string | null,"id": string,"inspection_id": string | null,"provider_id": string | null,"send_at": string,"sent_at": string | null,"status": Database["public"]['Enums']["message_status"],"subject": string | null,"to_address": string
+                    "automation_id": string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id": string | null,"created_at": string,"error": string | null,"id": string,"inspection_id": string | null,"occurrence": string,"provider_id": string | null,"send_at": string,"sent_at": string | null,"status": Database["public"]['Enums']["message_status"],"subject": string | null,"to_address": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "automation_id"?: string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address": string
+                    "automation_id"?: string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address": string
                   }
                   Update: {
-                    "automation_id"?: string | null,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"company_id"?: string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address"?: string
+                    "automation_id"?: string | null,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"company_id"?: string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address"?: string
                   }
                   Relationships: [
                     {

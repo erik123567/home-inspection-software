@@ -45,9 +45,35 @@ export default async function SettingsPage() {
               <Field label="Buffer between jobs (minutes)"><Input name="default_buffer_minutes" defaultValue={company.default_buffer_minutes} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_signed_agreement" defaultChecked={company.require_signed_agreement} /> Hold report until agreement is signed</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_payment" defaultChecked={company.require_payment} /> Hold report until paid</label>
+              <Field label="Review link" hint="Your Google review link (or Yelp, Facebook). Used by the review request message." className="sm:col-span-3">
+                <Input name="review_url" type="url" defaultValue={company.review_url ?? ""} placeholder="https://g.page/r/…/review" />
+              </Field>
               <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="ai_matching" defaultChecked={company.ai_matching} /> AI comment suggestions: match voice notes and typed notes to your comment library</label>
               <div className="sm:col-span-3"><Button>Save</Button></div>
             </form>
+          </Card>
+        )}
+
+        <Card title="Your calendar feed">
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>Add your inspections to Google Calendar, Apple Calendar or Outlook. It updates on its own when jobs are booked, moved or cancelled. Keep the link private: anyone with it can see your schedule.</p>
+            <Field label="Your inspections"><Input readOnly value={`${site}/api/public/calendar/${me.calendar_token}.ics`} /></Field>
+            {isOffice && <Field label="Everyone's inspections"><Input readOnly value={`${site}/api/public/calendar/${me.calendar_token}.ics?all=1`} /></Field>}
+            <p className="text-slate-500">Google Calendar: Other calendars → + → From URL, paste the link. iPhone: Settings → Calendar → Accounts → Add Subscribed Calendar. Google refreshes every few hours; Apple and Outlook more often.</p>
+          </div>
+        </Card>
+
+        {isOffice && (
+          <Card title="Booking button for your website">
+            <div className="space-y-3 text-sm text-slate-700">
+              <p>Paste one of these into your website (WordPress, Wix and Squarespace all have an &ldquo;HTML&rdquo; or &ldquo;Embed code&rdquo; block).</p>
+              <Field label="Booking form on the page">
+                <textarea readOnly rows={3} className="w-full rounded-md border border-slate-300 bg-slate-50 p-2 font-mono text-xs" value={`<iframe src="${site}/book/${company.slug}?embed=1" style="width:100%;min-height:900px;border:0" title="Book an inspection"></iframe>\n<script>addEventListener("message",function(e){if(e.origin==="${site}"&&e.data&&e.data.bookingHeight){document.querySelectorAll('iframe[src^="${site}/book/"]').forEach(function(f){f.style.height=e.data.bookingHeight+"px"})}})</script>`} />
+              </Field>
+              <Field label="Button that opens the booking page">
+                <textarea readOnly rows={2} className="w-full rounded-md border border-slate-300 bg-slate-50 p-2 font-mono text-xs" value={`<a href="${site}/book/${company.slug}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#0f172a;color:#fff;font:600 16px system-ui;text-decoration:none">Book an inspection</a>`} />
+              </Field>
+            </div>
           </Card>
         )}
 

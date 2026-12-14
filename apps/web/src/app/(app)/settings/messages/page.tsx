@@ -6,11 +6,11 @@ import { addAutomation, saveAutomation } from "./actions";
 export const metadata = { title: "Automated messages" };
 
 const TRIGGER: Record<string, string> = {
-  booked: "When booked", confirmed: "When confirmed", before_inspection: "Before the inspection", after_inspection: "After the inspection",
+  booked: "When booked", confirmed: "When confirmed", rescheduled: "When the time changes", before_inspection: "Before the inspection", after_inspection: "After the inspection",
   published: "When the report is published", unsigned: "Agreement still unsigned (before inspection)", unpaid: "Still unpaid (after inspection)",
 };
 const RECIPIENTS = [["client", "Client"], ["buyer_agent", "Buyer's agent"], ["listing_agent", "Listing agent"], ["inspector", "Inspector"]] as const;
-const FIELDS = "{{recipient_first_name}} {{client_name}} {{client_first_name}} {{agent_name}} {{property_address}} {{inspection_date}} {{inspector_name}} {{company_name}} {{company_phone}} {{client_portal_link}} {{report_link}} {{agent_portal_link}}";
+const FIELDS = "{{recipient_first_name}} {{client_name}} {{client_first_name}} {{agent_name}} {{property_address}} {{inspection_date}} {{inspector_name}} {{company_name}} {{company_phone}} {{client_portal_link}} {{report_link}} {{agent_portal_link}} {{review_link}}";
 
 export default async function MessagesSettings() {
   const { supabase } = await requireOffice();
