@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIcs } from "./index";
+import { buildIcs, utf8Length } from "./index";
 
 describe("buildIcs", () => {
   it("writes escaped, folded events in UTC", () => {
@@ -11,7 +11,8 @@ describe("buildIcs", () => {
     expect(ics).toContain("DTSTART:20261215T140000Z\r\n");
     expect(ics).toContain("SUMMARY:Inspection: 12 Main St\\, Towson\r\n");
     expect(ics).toContain("DESCRIPTION:Client: Pat Buyer\; 410-555-1111\\nGate code");
-    for (const line of ics.split("\r\n")) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    for (const line of ics.split("\r\n")) expect(utf8Length(line)).toBeLessThanOrEqual(75);
+    expect(utf8Length("é€😀")).toBe(9);
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 });

@@ -83,7 +83,9 @@ You'll end up with:
    - working hours;
    - your team;
    - services and prices;
-   - the agreement text. Have a Maryland attorney review it.
+   - the agreement text. Have a Maryland attorney review it;
+   - your Google review link (for the review request message), and each inspector's pay rate if you want the pay report;
+   - copy the booking embed code into your website, and add your calendar feed to Google or Apple Calendar.
 
 ## 4. Card payments: Stripe
 
@@ -151,4 +153,7 @@ You'll end up with:
 - [ ] Inspect on the phone (offline for part of it), publish, and open the report and PDF as the client.
 - [ ] Build a repair request as the client, then open it from the agent portal.
 - [ ] Add your real comment library and cost ranges, and invite your team.
-- [ ] Bring over your Spectora/ISN client and agent lists (a CSV import for these is not built yet).
+- [ ] Export clients and agents from ISN/Spectora and load them with Clients & agents → Import CSV. Load your comment library the same way from the template page.
+- [ ] Drag a test inspection to a new time and check the "new time" email.
+- [ ] Read a real data plate (water heater or furnace) and check the age and recall line.
+- [ ] Ask the report a question as the client, then see it listed on the inspection page.

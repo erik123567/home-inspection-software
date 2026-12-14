@@ -8,14 +8,20 @@ export type IcsEvent = {
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
+/** UTF-8 byte length of a string (no DOM or Node APIs, so this runs on the phone too). */
+export function utf8Length(s: string) {
+  let n = 0;
+  for (const ch of s) { const c = ch.codePointAt(0)!; n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; }
+  return n;
+}
+
 /** Folds lines longer than 75 octets, as the spec requires. */
 function fold(line: string) {
-  const bytes = new TextEncoder().encode(line);
-  if (bytes.length <= 75) return line;
+  if (utf8Length(line) <= 75) return line;
   const out: string[] = [];
   let cur = "", len = 0;
   for (const ch of line) {
-    const n = new TextEncoder().encode(ch).length;
+    const n = utf8Length(ch);
     if (len + n > (out.length ? 74 : 75)) { out.push(cur); cur = ""; len = 0; }
     cur += ch; len += n;
   }
