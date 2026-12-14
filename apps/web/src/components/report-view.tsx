@@ -1,3 +1,4 @@
+import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
 
@@ -105,13 +106,12 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
   );
 }
 
-function Photos({ photos }: { photos: { id: string; url: string | null; kind: string; caption: string | null }[] }) {
+function Photos({ photos }: { photos: { id: string; url: string | null; kind: string; caption: string | null; annotations: unknown }[] }) {
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
       {photos.map((p) => p.kind === "video"
         ? <video key={p.id} src={p.url!} controls className="aspect-[4/3] w-full rounded object-cover print:hidden" />
-        // eslint-disable-next-line @next/next/no-img-element
-        : <figure key={p.id} className="[break-inside:avoid]"><img src={p.url!} alt={p.caption ?? ""} className="aspect-[4/3] w-full rounded object-cover" />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
+        : <figure key={p.id} className="[break-inside:avoid]"><AnnotatedPhoto url={p.url!} annotations={p.annotations} alt={p.caption ?? ""} />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
     </div>
   );
 }

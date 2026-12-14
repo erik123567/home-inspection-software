@@ -5,6 +5,9 @@ import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
 import { checkReport, type CheckIssue } from "@his/shared";
 import type { ReviewIssue } from "@/lib/ai/review";
+import { PhotoMarkup } from "./photo-markup";
+import { MarkupLayer } from "@/components/annotated-photo";
+import { parseAnnotations } from "@his/shared";
 import { proofreadReport, publishReport, readPlateFromPhoto, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
@@ -91,6 +94,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
 
   // Data plate: read the photo, add the equipment details (and any recall) as a comment.
   const [plateBusy, setPlateBusy] = useState<string | null>(null);
+  const [marking, setMarking] = useState<Media | null>(null);
   const readPlate = async (item: Tables<"report_items">, m: Media) => {
     setPlateBusy(m.id); setError(null);
     const r = await readPlateFromPhoto(m.id);
@@ -314,8 +318,11 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                         ? <audio src={m.url} controls className="absolute inset-x-1 bottom-1 w-[calc(100%-0.5rem)]" />
                         : m.kind === "video"
                         ? <video src={m.url} className="h-full w-full object-cover" />
-                        // eslint-disable-next-line @next/next/no-img-element
-                        : <img src={m.url} alt="" className="h-full w-full object-cover" />)}
+                        : <button type="button" onClick={() => setMarking(m)} className="block h-full w-full" aria-label="Mark up photo" title="Mark up and caption">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={m.url} alt={m.caption ?? ""} className="h-full w-full object-cover" />
+                            {(() => { const a = parseAnnotations(m.annotations); return a?.shapes.length ? <MarkupLayer shapes={a.shapes} aspect={a.aspect} className="pointer-events-none absolute inset-0 h-full w-full" /> : null; })()}
+                          </button>)}
                       {m.upload_state !== "uploaded" && <Badge className="absolute left-1 top-1 bg-white/90 text-slate-700">{m.upload_state}</Badge>}
                       <button type="button" onClick={() => removePhoto(m)} className="absolute right-1 top-1 hidden rounded bg-white/90 px-1 text-xs group-hover:block">✕</button>
                       {data.aiEnabled && m.kind === "photo" && m.upload_state === "uploaded" && (
@@ -332,6 +339,11 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
           );
         })}
       </section>
+      {marking?.url && (
+        <PhotoMarkup media={{ id: marking.id, url: marking.url, caption: marking.caption, annotations: marking.annotations }} aiEnabled={data.aiEnabled}
+          onClose={() => setMarking(null)}
+          onSaved={(caption, annotations) => { setMedia((all) => all.map((x) => (x.id === marking.id ? { ...x, caption, annotations: annotations as never } : x))); setMarking(null); }} />
+      )}
     </div>
   );
 }
