@@ -7,6 +7,7 @@ import { enqueueForTrigger, sendDue } from "@/lib/messaging";
 import { aiConfigured } from "@/lib/ai/match";
 import { processVoiceNotes } from "@/lib/ai/voice-notes";
 import { draftSummary } from "@/lib/ai/summary";
+import { plateComment, type PlateResult } from "@/lib/ai/plate-comment";
 import { reportAsText, reviewReport, type ReviewIssue } from "@/lib/ai/review";
 import type { Tables } from "@his/db";
 
@@ -90,4 +91,18 @@ export async function saveReportSummary(reportId: string, text: string): Promise
   const { supabase } = await getContext();
   const { error } = await supabase.from("reports").update({ summary_note: text.trim().slice(0, 8000) || null }).eq("id", reportId);
   return error ? { error: error.message } : {};
+}
+
+/**
+ * Reads the data plate in an uploaded photo and returns a comment for the item: equipment, model,
+ * serial, age, and any CPSC recall that lists the model. The editor adds it like any other comment.
+ */
+export async function readPlateFromPhoto(mediaId: string): Promise<PlateResult> {
+  const { supabase } = await getContext();
+  if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
+  const { data: m } = await supabase.from("media").select("id, kind, storage_path").eq("id", mediaId).maybeSingle();
+  if (!m?.storage_path || m.kind !== "photo") return { error: "Photo not found." };
+  const { data: blob, error } = await supabase.storage.from("inspection-media").download(m.storage_path);
+  if (error || !blob) return { error: "Couldn't load the photo." };
+  return plateComment(Buffer.from(await blob.arrayBuffer()).toString("base64"), (blob.type || "image/jpeg").split(";")[0]!);
 }

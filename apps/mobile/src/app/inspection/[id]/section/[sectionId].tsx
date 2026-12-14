@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
-import { addLibraryComment, decideSuggestion, type AiSuggestion } from "@/lib/report";
+import { addLibraryComment, decideSuggestion, readDataPlate, type AiSuggestion } from "@/lib/report";
 import { deleteMedia, saveMedia } from "@/lib/media";
 import { nowIso, uuid } from "@/lib/ids";
 import { Button, Chip, Field, colors, s, SEVERITY } from "@/components/ui";
@@ -158,7 +158,14 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
       {media.length > 0 && (
         <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
           {media.map((m) => (
-            <Pressable key={m.id} onLongPress={() => Alert.alert("Delete?", undefined, [{ text: "Cancel" }, { text: "Delete", style: "destructive", onPress: () => deleteMedia(m.id) }])}>
+            <Pressable key={m.id} onLongPress={() => Alert.alert(m.kind === "photo" ? "Photo" : "Delete?", undefined, [
+              ...(m.kind === "photo" ? [{ text: "🔎 Read data plate", onPress: async () => {
+                const r = await readDataPlate(m, m.report_item_id);
+                Alert.alert(r.error ? "Couldn't read it" : "Added", r.error ?? `${r.title}${r.recallsChecked ? "" : "\n\nRecalls weren't checked (the recall database didn't answer)."}`);
+              } }] : []),
+              { text: "Delete", style: "destructive" as const, onPress: () => deleteMedia(m.id) },
+              { text: "Cancel", style: "cancel" as const },
+            ])}>
               {m.kind === "photo" && m.device_path
                 ? <Image source={{ uri: m.device_path }} style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0" }} />
                 : <View style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0", alignItems: "center", justifyContent: "center" }}><Text style={s.muted}>{m.kind === "audio" ? "🎙 Voice" : "🎬 Video"}</Text></View>}

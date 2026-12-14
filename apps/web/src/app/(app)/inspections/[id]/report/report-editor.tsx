@@ -5,7 +5,7 @@ import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
 import { checkReport, type CheckIssue } from "@his/shared";
 import type { ReviewIssue } from "@/lib/ai/review";
-import { proofreadReport, publishReport, suggestComments } from "./actions";
+import { proofreadReport, publishReport, readPlateFromPhoto, suggestComments } from "./actions";
 
 type Media = Tables<"media"> & { url: string | null };
 export type EditorData = {
@@ -87,6 +87,19 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
     setComments((all) => [...all, row]);
     track(supabase.from("item_comments").insert(row));
     if (["deficiency", "safety"].includes(row.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+  };
+
+  // Data plate: read the photo, add the equipment details (and any recall) as a comment.
+  const [plateBusy, setPlateBusy] = useState<string | null>(null);
+  const readPlate = async (item: Tables<"report_items">, m: Media) => {
+    setPlateBusy(m.id); setError(null);
+    const r = await readPlateFromPhoto(m.id);
+    setPlateBusy(null);
+    if (r.error || !r.comment) return setError(r.error ?? "Couldn't read the plate.");
+    addComment(item, undefined, { title: r.comment.title, body: r.comment.body, severity: r.comment.severity, in_summary: r.comment.severity !== "info" });
+    setMedia((all) => all.map((x) => (x.id === m.id ? { ...x, caption: r.comment!.caption } : x)));
+    track(supabase.from("media").update({ caption: r.comment.caption }).eq("id", m.id));
+    if (r.recallCheck === "unavailable") setError("Added the data plate details. The recall database didn't answer, so recalls weren't checked.");
   };
 
   // AI suggestions: accepting adds the comment (library wording, or the drafted wording) to the item.
@@ -305,6 +318,12 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
                         : <img src={m.url} alt="" className="h-full w-full object-cover" />)}
                       {m.upload_state !== "uploaded" && <Badge className="absolute left-1 top-1 bg-white/90 text-slate-700">{m.upload_state}</Badge>}
                       <button type="button" onClick={() => removePhoto(m)} className="absolute right-1 top-1 hidden rounded bg-white/90 px-1 text-xs group-hover:block">✕</button>
+                      {data.aiEnabled && m.kind === "photo" && m.upload_state === "uploaded" && (
+                        <button type="button" onClick={() => readPlate(item, m)} disabled={plateBusy === m.id}
+                          className={`absolute inset-x-1 bottom-1 rounded bg-white/90 px-1 py-0.5 text-[11px] ${plateBusy === m.id ? "block" : "hidden group-hover:block"}`}>
+                          {plateBusy === m.id ? "Reading…" : "🔎 Read data plate"}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
