@@ -32,16 +32,19 @@ export function LinkButton({ variant = "primary", className, ...p }: ComponentPr
   );
 }
 
-const field = "block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500";
+const fieldBase = "block rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500";
+
+// Full width unless the caller sets a width (w-*, max-w-*, flex-1).
+const field = (className?: string) => cx(fieldBase, !/(^|\s)(w-|flex-1)/.test(className ?? "") && "w-full", className);
 
 export function Input({ className, ...p }: ComponentProps<"input">) {
-  return <input {...p} className={cx(field, className)} />;
+  return <input {...p} className={field(className)} />;
 }
 export function Select({ className, ...p }: ComponentProps<"select">) {
-  return <select {...p} className={cx(field, className)} />;
+  return <select {...p} className={field(className)} />;
 }
 export function Textarea({ className, ...p }: ComponentProps<"textarea">) {
-  return <textarea {...p} className={cx(field, "min-h-20", className)} />;
+  return <textarea {...p} className={field(cx("min-h-20", className))} />;
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {

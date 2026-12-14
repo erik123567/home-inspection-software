@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getContext } from "@/lib/session";
-import { Badge, Button, Card, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Field, Input, LinkButton, PageHeader, Select, Textarea } from "@/components/ui";
 import { formatAddress, formatCents, formatDateTime, fullName, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { addNote, recordPayment, setStatus, updateSchedule } from "../actions";
 import { localDate } from "@his/shared";
@@ -50,6 +50,7 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
         actions={
           <form action={setStatus} className="flex gap-2">
             <input type="hidden" name="id" value={i.id} />
+            {i.status !== "cancelled" && <LinkButton href={`/inspections/${i.id}/report`}>{i.status === "published" ? "Edit report" : i.status === "in_progress" ? "Continue report" : "Start report"}</LinkButton>}
             {i.status === "requested" && isOffice && <Button name="status" value="confirmed">Confirm booking</Button>}
             {i.status !== "cancelled" && isOffice && <Button variant="secondary" name="status" value="cancelled">Cancel</Button>}
             {i.status === "cancelled" && isOffice && <Button variant="secondary" name="status" value="confirmed">Restore</Button>}

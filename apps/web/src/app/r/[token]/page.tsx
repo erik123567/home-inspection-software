@@ -70,7 +70,7 @@ export default async function ClientPortal({ params, searchParams }: PageProps<"
 
       <Card title="Your report">
         {release?.releasable
-          ? <p className="text-sm">Your report is ready.</p>
+          ? <div className="flex flex-wrap gap-2"><a className="rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white" href={`/r/${token}/report`}>View report</a><a className="rounded-md border border-slate-300 px-3.5 py-2 text-sm font-medium" href={`/r/${token}/report.pdf`}>Download PDF</a></div>
           : <p className="text-sm text-slate-600">Your report will appear here after the inspection{c.require_signed_agreement || c.require_payment ? `, once the agreement is signed${c.require_payment ? " and payment is received" : ""}` : ""}.</p>}
       </Card>
 
