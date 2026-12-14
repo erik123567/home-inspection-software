@@ -22,7 +22,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
 
   return (
     <>
-      <PageHeader title="Clients & agents" actions={<LinkButton href={`/contacts/new?type=${type}`}>Add {type}</LinkButton>} />
+      <PageHeader title="Clients & agents" actions={<div className="flex gap-2"><LinkButton href="/contacts/import" variant="secondary">Import CSV</LinkButton><LinkButton href={`/contacts/new?type=${type}`}>Add {type}</LinkButton></div>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {TABS.map(([t, label]) => (
           <Link key={t} href={`/contacts?type=${t}`} className={`rounded-full px-3 py-1 text-sm ${t === type ? "bg-slate-900 text-white" : "bg-white ring-1 ring-slate-200"}`}>{label}</Link>

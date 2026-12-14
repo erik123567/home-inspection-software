@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOffice } from "@/lib/session";
-import { Button, Card, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { Button, Card, Field, Input, LinkButton, PageHeader, Select, Textarea } from "@/components/ui";
 import { addItem, addSection, moveSection, saveComment, saveItem, saveSection, saveTemplate } from "../actions";
 
 const SEV = ["info", "maintenance", "recommendation", "deficiency", "safety"];
@@ -21,7 +21,7 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
 
   return (
     <>
-      <PageHeader title={t.name} subtitle={<Link href="/templates" className="hover:underline">← All templates</Link>} />
+      <PageHeader title={t.name} subtitle={<Link href="/templates" className="hover:underline">← All templates</Link>} actions={<LinkButton href={`/templates/${id}/import`} variant="secondary">Import comments (CSV)</LinkButton>} />
       <Card className="mb-6">
         <form action={saveTemplate} className="grid items-end gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={t.id} />
