@@ -1,0 +1,58 @@
+# Home inspection software
+
+One app to replace Spectora + ISN: scheduling and online booking, clients and agents,
+agreements with e-signature, payments, and (next) an offline mobile app for writing reports
+with photos and voice notes, plus web and PDF reports.
+
+Built for one inspection company first (Maryland), and multi-company from day one so it can
+be sold to other inspectors later.
+
+## What's here
+
+| Path | What it is |
+| --- | --- |
+| `apps/web` | Next.js office app, public booking page (`/book/<company>`) and client portal (`/r/<token>`) |
+| `packages/shared` | Pricing rules engine, availability/slot engine, merge fields. Used by web and (soon) mobile |
+| `packages/db` | Generated Supabase database types |
+| `supabase/migrations` | Postgres schema with row-level security |
+
+Coming next: `apps/mobile` (Expo + PowerSync, offline inspections).
+
+## Run it locally
+
+Needs Node 22+, pnpm 10, and Docker.
+
+```bash
+pnpm install
+pnpm db:start                 # starts local Supabase in Docker, applies migrations
+cp apps/web/.env.example apps/web/.env.local
+# paste the PUBLISHABLE_KEY and SECRET_KEY printed by `pnpm db:start` into .env.local
+pnpm --filter web dev         # http://localhost:3000
+```
+
+Create an account at `/login`, set up your company, and you get starter services, pricing
+rules, a Maryland (COMAR 09.36.07) report template with a comment library, a pre-inspection
+agreement, and booking/reminder message templates. All of it is editable.
+
+Useful scripts: `pnpm test` (engine tests), `pnpm typecheck`, `pnpm lint`, `pnpm db:reset`,
+`pnpm db:types` (regenerate `packages/db` types after a migration).
+
+## How the data fits together
+
+Everything hangs off an **inspection**. Booking one (office or online) creates the property,
+client and agent records, the inspection with its priced services, the inspector assignment,
+an invoice, and a frozen copy of the agreement to sign. Every table carries `company_id`, and
+row-level security limits each user to their own company; inspectors only see jobs assigned
+to them.
+
+**Report release gate:** the client sees the report only when it is published *and* (if the
+company requires it) the agreement is signed *and* the invoice is paid. See
+`inspection_release_status()` in the second migration.
+
+## Accounts needed to go live
+
+- **Supabase** project (database, auth, storage)
+- **Vercel** (or any Node host) for the web app
+- **Stripe** for online payments
+- **Postmark or Resend** for email, **Twilio** for SMS
+- **Apple Developer** and **Google Play** accounts for the mobile app
