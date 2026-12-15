@@ -20,6 +20,7 @@ const inspections = new Table(
   {
     company_id: column.text, number: column.integer, property_id: column.text, status: column.text,
     scheduled_start: column.text, scheduled_end: column.text, access_notes: column.text, total_cents: column.integer, public_token: column.text, published_at: column.text,
+    reinspection_of: column.text,
   },
   { indexes: { start: ["scheduled_start"] } },
 );
@@ -40,6 +41,7 @@ const report_sections = new Table({ company_id: column.text, report_id: column.t
 const report_items = new Table({
   company_id: column.text, report_id: column.text, section_id: column.text, template_item_id: column.text, name: column.text,
   rating: column.text, info_values: column.text, notes: column.text, sort_order: column.integer, updated_at: column.text,
+  reinspect_comment_id: column.text, reinspect_status: column.text, reference: column.text,
 }, { indexes: { s: ["section_id"], r: ["report_id"] } });
 const item_comments = new Table({
   company_id: column.text, report_id: column.text, report_item_id: column.text, library_comment_id: column.text, title: column.text, body: column.text,

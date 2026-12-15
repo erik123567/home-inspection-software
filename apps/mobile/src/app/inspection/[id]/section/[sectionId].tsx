@@ -9,12 +9,15 @@ import { deleteMedia, saveMedia } from "@/lib/media";
 import { nowIso, uuid } from "@/lib/ids";
 import { Button, Chip, Field, colors, s, SEVERITY } from "@/components/ui";
 import { MarkupSvg, storedMarkup } from "@/components/markup";
+import { REINSPECT_STATUS, type ReinspectStatus } from "@his/shared";
 
-type Item = { id: string; name: string; rating: string | null; info_values: string | null; notes: string | null; template_item_id: string | null; report_id: string; company_id: string; inspection_id: string; info_fields: string | null };
+type Item = { id: string; name: string; rating: string | null; reinspect_status: string | null; reference: string | null; info_values: string | null; notes: string | null; template_item_id: string | null; report_id: string; company_id: string; inspection_id: string; info_fields: string | null };
 type Comment = { id: string; title: string; body: string; severity: string; location: string | null; report_item_id: string };
 type Lib = { id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; template_item_id: string | null };
 type Media = { id: string; device_path: string | null; kind: string; upload_state: string; report_item_id: string; annotations: string | null };
 type VoiceNote = { id: string; report_item_id: string; transcript: string | null; status: string };
+
+const RE_COLOR: Record<ReinspectStatus, string> = { repaired: colors.success, partially_repaired: colors.amber, not_repaired: colors.danger, not_accessible: "#475569" };
 
 const RATINGS = [
   { v: "inspected", l: "Inspected", c: colors.success },
@@ -101,8 +104,19 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
     <View style={s.card}>
       <Text style={s.h2}>{item.name}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        {RATINGS.map((r) => <Chip key={r.v} label={r.l} active={item.rating === r.v} activeColor={r.c} onPress={() => setRating(r.v)} />)}
+        {item.reference
+          ? (Object.keys(REINSPECT_STATUS) as ReinspectStatus[]).map((k) => (
+            <Chip key={k} label={REINSPECT_STATUS[k].label} active={item.reinspect_status === k} activeColor={RE_COLOR[k]}
+              onPress={() => db.execute("UPDATE report_items SET reinspect_status = ?, updated_at = ? WHERE id = ?", [item.reinspect_status === k ? null : k, nowIso(), item.id])} />
+          ))
+          : RATINGS.map((r) => <Chip key={r.v} label={r.l} active={item.rating === r.v} activeColor={r.c} onPress={() => setRating(r.v)} />)}
       </View>
+      {item.reference ? (
+        <View style={{ backgroundColor: "#f1f5f9", borderRadius: 8, padding: 10, gap: 2 }}>
+          <Text style={[s.muted, { fontSize: 12, fontWeight: "600" }]}>ORIGINAL FINDING</Text>
+          <Text style={s.text}>{item.reference}</Text>
+        </View>
+      ) : null}
 
       {fields.map((f) => (
         <View key={f.label} style={{ gap: 4 }}>

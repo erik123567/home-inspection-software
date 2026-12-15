@@ -114,7 +114,7 @@ export async function readPlateFromPhoto(mediaId: string): Promise<PlateResult> 
 export async function suggestCaption(mediaId: string): Promise<{ error?: string; caption?: string }> {
   const { supabase } = await getContext();
   if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
-  const { data: m } = await supabase.from("media").select("kind, storage_path, report_item_id, report_items(name, notes, item_comments(title, body))").eq("id", mediaId).maybeSingle();
+  const { data: m } = await supabase.from("media").select("kind, storage_path, report_item_id, report_items(name, notes, item_comments!item_comments_report_item_id_fkey(title, body))").eq("id", mediaId).maybeSingle();
   if (!m?.storage_path || m.kind !== "photo") return { error: "Photo not found." };
   const { data: blob } = await supabase.storage.from("inspection-media").download(m.storage_path);
   if (!blob || blob.size > 5_000_000) return { error: "Couldn't load the photo." };
@@ -143,7 +143,7 @@ export async function reviseCommentText(commentId: string, instruction: string):
   if (!aiConfigured()) return { error: "AI isn't set up yet (needs an Anthropic API key on the server)." };
   const text = instruction.trim().slice(0, 1000);
   if (!text) return { error: "Say or type what to change." };
-  const { data: c } = await supabase.from("item_comments").select("title, body, severity, location, report_items(name)").eq("id", commentId).maybeSingle();
+  const { data: c } = await supabase.from("item_comments").select("title, body, severity, location, report_items!item_comments_report_item_id_fkey(name)").eq("id", commentId).maybeSingle();
   if (!c) return { error: "Comment not found." };
   try {
     return { revised: await reviseComment({ title: c.title, body: c.body, severity: c.severity, location: c.location }, text, c.report_items?.name ?? "") };

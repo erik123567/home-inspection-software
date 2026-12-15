@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getContext } from "@/lib/session";
 import { Badge, Button, Card, Field, Input, LinkButton, PageHeader, Select, Textarea } from "@/components/ui";
 import { formatAddress, formatCents, formatDateTime, fullName, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
-import { addNote, recordPayment, setStatus, updateSchedule } from "../actions";
+import { addNote, createReinspection, recordPayment, setStatus, updateSchedule } from "../actions";
 import { localDate } from "@his/shared";
 
 const ROLE_LABEL: Record<string, string> = { client: "Client", buyer_agent: "Buyer's agent", listing_agent: "Listing agent", attorney: "Attorney", other: "Other" };
@@ -23,13 +23,18 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
   `).eq("id", id).maybeSingle();
   if (!i) notFound();
 
-  const [{ data: release }, { data: events }, { data: members }, { data: messages }, { data: questions }] = await Promise.all([
+  const [{ data: release }, { data: events }, { data: members }, { data: messages }, { data: questions }, { data: services }, { data: related }] = await Promise.all([
     supabase.rpc("inspection_release_status", { iid: id }).maybeSingle(),
     supabase.from("events").select("*").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("company_members").select("id, display_name").eq("is_active", true).neq("role", "office").order("display_name"),
     supabase.from("messages").select("id, channel, to_address, subject, status, send_at, sent_at, error").eq("inspection_id", id).order("send_at", { ascending: false }),
     supabase.from("report_questions").select("id, asked_by, question, answer, answerable, created_at").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
+    supabase.from("services").select("id, name, base_price_cents").eq("is_active", true).order("kind").order("sort_order"),
+    supabase.from("inspections").select("id, number, status, scheduled_start, reinspection_of")
+      .or(`reinspection_of.eq.${id}${i.reinspection_of ? `,id.eq.${i.reinspection_of}` : ""}`),
   ]);
+  const original = related?.find((r) => r.id === i.reinspection_of);
+  const reinspections = (related ?? []).filter((r) => r.reinspection_of === id);
 
   const p = i.properties!;
   const invoice = i.invoices[0];
@@ -61,6 +66,34 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {original && (
+            <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+              This is a reinspection of <Link className="font-medium underline" href={`/inspections/${original.id}`}>#{original.number}</Link>.
+              Its report lists each earlier finding to mark repaired, partially repaired, not repaired or not accessible.
+            </div>
+          )}
+          {isOffice && !i.reinspection_of && (i.status === "published" || i.status === "in_progress" || reinspections.length > 0) && (
+            <Card title="Reinspection">
+              {reinspections.length > 0 && (
+                <ul className="mb-4 space-y-1 text-sm">
+                  {reinspections.map((r) => (
+                    <li key={r.id}><Link className="underline" href={`/inspections/${r.id}`}>#{r.number}</Link> · {formatDateTime(r.scheduled_start, tz)} · {STATUS_LABEL[r.status]}</li>
+                  ))}
+                </ul>
+              )}
+              <form action={createReinspection} className="flex flex-wrap items-end gap-3 text-sm">
+                <input type="hidden" name="id" value={i.id} />
+                <Field label="Fee">
+                  <Select name="service_id" defaultValue={services?.find((x) => /re-?inspect/i.test(x.name))?.id ?? ""}>
+                    <option value="">No charge</option>
+                    {(services ?? []).map((x) => <option key={x.id} value={x.id}>{x.name} ({formatCents(x.base_price_cents)})</option>)}
+                  </Select>
+                </Field>
+                <Button variant="secondary">Book a reinspection</Button>
+                <p className="w-full text-slate-500">Same property, client, agents and inspector. The report starts with every finding from this one (except informational notes) to recheck. You&apos;ll schedule it next.</p>
+              </form>
+            </Card>
+          )}
           <Card title="Property">
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <Fact label="Sq ft" value={p.square_feet?.toLocaleString()} />

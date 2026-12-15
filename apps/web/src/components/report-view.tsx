@@ -2,6 +2,7 @@ import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
 import { brandColor, logoUrl } from "@/lib/branding";
+import { REINSPECT_ORDER, REINSPECT_STATUS, reinspectCounts, type ReinspectStatus } from "@his/shared";
 
 const SEV: Record<string, { label: string; cls: string; order: number }> = {
   safety: { label: "Safety", cls: "bg-red-600 text-white", order: 0 },
@@ -10,6 +11,7 @@ const SEV: Record<string, { label: string; cls: string; order: number }> = {
   maintenance: { label: "Maintenance", cls: "bg-sky-100 text-sky-800", order: 3 },
   info: { label: "Info", cls: "bg-slate-100 text-slate-700", order: 4 },
 };
+const REINSPECT_CLS: Record<string, string> = { repaired: "bg-emerald-100 text-emerald-800", partially_repaired: "bg-amber-100 text-amber-800", not_repaired: "bg-rose-600 text-white", not_accessible: "bg-slate-200 text-slate-700" };
 const RATING: Record<string, string> = { inspected: "Inspected", not_inspected: "Not inspected", not_present: "Not present", deficient: "Deficient" };
 
 export function ReportView({ data, print, summaryOnly }: { data: ReportData; print?: boolean; summaryOnly?: boolean }) {
@@ -53,6 +55,7 @@ export function ReportView({ data, print, summaryOnly }: { data: ReportData; pri
             {report.summary_note.split("\n").map((line, k) => line.trim() ? <p key={k} className={/:$/.test(line.trim()) ? "pt-2 font-semibold" : line.startsWith("•") ? "pl-3 -indent-3" : ""}>{line}</p> : null)}
           </div>
         )}
+        {i.reinspection_of ? <ReinspectSummary items={items} /> : <>
         {summary.length > 0 && report.summary_note && <h3 className="mb-3 font-semibold">Significant items</h3>}
         {summary.length === 0 ? <p className="text-sm text-slate-600">No significant items were noted.</p> : (
           <ol className="space-y-3">
@@ -68,6 +71,7 @@ export function ReportView({ data, print, summaryOnly }: { data: ReportData; pri
             ))}
           </ol>
         )}
+        </>}
       </section>
 
       {!summaryOnly && sections.map((sec) => (
@@ -83,8 +87,11 @@ export function ReportView({ data, print, summaryOnly }: { data: ReportData; pri
                 <div key={it.id} id={`item-${it.id}`} className="scroll-mt-14 [break-inside:avoid-page]">
                   <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 pb-1">
                     <h3 className="font-semibold">{it.name}</h3>
-                    <span className={`text-xs ${it.rating === "deficient" ? "font-semibold text-rose-700" : "text-slate-500"}`}>{it.rating ? RATING[it.rating] : "Not rated"}</span>
+                    {it.reference
+                      ? <span className={`rounded px-2 py-0.5 text-xs font-medium ${it.reinspect_status ? REINSPECT_CLS[it.reinspect_status] : "bg-slate-100 text-slate-500"}`}>{it.reinspect_status ? REINSPECT_STATUS[it.reinspect_status as ReinspectStatus].label : "Not marked"}</span>
+                      : <span className={`text-xs ${it.rating === "deficient" ? "font-semibold text-rose-700" : "text-slate-500"}`}>{it.rating ? RATING[it.rating] : "Not rated"}</span>}
                   </div>
+                  {it.reference && <p className="mt-1 whitespace-pre-line text-xs text-slate-500"><span className="font-medium">Original finding:</span> {it.reference}</p>}
                   {info.length > 0 && <p className="mt-1 text-sm text-slate-600">{info.map(([k, v]) => `${k}: ${v}`).join(" · ")}</p>}
                   {it.notes && <p className="mt-1 text-sm text-slate-600">{it.notes}</p>}
                   {its.map((x) => (
@@ -116,6 +123,28 @@ function Photos({ photos }: { photos: { id: string; url: string | null; kind: st
       {photos.map((p) => p.kind === "video"
         ? <video key={p.id} src={p.url!} controls className="aspect-[4/3] w-full rounded object-cover print:hidden" />
         : <figure key={p.id} className="[break-inside:avoid]"><AnnotatedPhoto url={p.url!} annotations={p.annotations} alt={p.caption ?? ""} />{p.caption && <figcaption className="text-xs text-slate-500">{p.caption}</figcaption>}</figure>)}
+    </div>
+  );
+}
+
+function ReinspectSummary({ items }: { items: ReportData["items"] }) {
+  const counts = reinspectCounts(items);
+  const open = items.filter((x) => x.reference && x.reinspect_status !== "repaired")
+    .sort((a, b) => REINSPECT_ORDER.indexOf(a.reinspect_status as ReinspectStatus) - REINSPECT_ORDER.indexOf(b.reinspect_status as ReinspectStatus));
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap gap-2 text-sm">
+        {REINSPECT_ORDER.map((k) => <span key={k} className={`rounded px-2 py-1 font-medium ${REINSPECT_CLS[k]}`}>{REINSPECT_STATUS[k].label}: {counts[k]}</span>)}
+        {counts.unmarked > 0 && <span className="rounded bg-slate-100 px-2 py-1 text-slate-600">Not marked: {counts.unmarked}</span>}
+      </div>
+      {open.length === 0 ? <p className="text-sm text-slate-600">Every item rechecked was found repaired.</p> : (
+        <>
+          <h3 className="mb-2 font-semibold">Still open</h3>
+          <ul className="space-y-1 text-sm">
+            {open.map((x) => <li key={x.id}><span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${x.reinspect_status ? REINSPECT_CLS[x.reinspect_status] : "bg-slate-100"}`}>{x.reinspect_status ? REINSPECT_STATUS[x.reinspect_status as ReinspectStatus].label : "Not marked"}</span>{x.name}</li>)}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

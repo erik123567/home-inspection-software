@@ -4,6 +4,7 @@ import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
 import { brandColor, logoUrl } from "@/lib/branding";
+import { REINSPECT_ORDER, REINSPECT_STATUS, reinspectCounts, type ReinspectStatus } from "@his/shared";
 
 const SEV: Record<string, { label: string; plural: string; cls: string; dot: string; order: number }> = {
   safety: { label: "Safety", plural: "Safety concerns", cls: "bg-red-600 text-white", dot: "bg-red-600", order: 0 },
@@ -175,13 +176,15 @@ export function InteractiveReport({ data, pdfHref, summaryPdfHref, repairsHref, 
               <div className="mt-6 flex flex-wrap gap-2 text-sm print:hidden">
                 <a href={pdfHref} className="rounded-lg px-4 py-2 font-medium text-white" style={{ backgroundColor: brand }}>Download PDF</a>
                 <a href={summaryPdfHref} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Summary PDF</a>
-                {repairsHref && <a href={repairsHref} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Repair request{picks.length ? ` (${picks.length})` : ""}</a>}
+                {repairsHref && !i.reinspection_of && <a href={repairsHref} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Repair request{picks.length ? ` (${picks.length})` : ""}</a>}
                 {reinspect && <a href={reinspect} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Request reinspection</a>}
               </div>
             </div>
           </section>
 
-          {view === "gallery" ? (
+          {i.reinspection_of && view === "report" ? (
+            <Reinspection data={data} photos={photos} itemsBefore={children} />
+          ) : view === "gallery" ? (
             <Gallery photos={photos} comments={comments} itemOf={itemOf} sectionName={sectionName} onOpen={setOpen} />
           ) : (
             <div className="mt-6 gap-6 lg:grid lg:grid-cols-[220px_1fr]">
@@ -356,5 +359,71 @@ function FindingModal({ cm, photos, path, onClose, picked, onPick }: {
         )}
       </div>
     </div>
+  );
+}
+
+const RE_CLS: Record<ReinspectStatus, string> = {
+  repaired: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
+  partially_repaired: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
+  not_repaired: "bg-rose-600 text-white",
+  not_accessible: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+};
+
+/** Reinspection report: each earlier finding with its result, the inspector's new notes and photos. */
+function Reinspection({ data, photos, itemsBefore }: { data: ReportData; photos: Photo[]; itemsBefore?: React.ReactNode }) {
+  const { report, sections, items, comments } = data;
+  const [filter, setFilter] = useState<ReinspectStatus | "all">("all");
+  const counts = reinspectCounts(items);
+  const shown = (it: ReportData["items"][number]) => filter === "all" || it.reinspect_status === filter;
+  const label = (st: string | null) => st ? REINSPECT_STATUS[st as ReinspectStatus].label : "Not marked";
+  return (
+    <main className="mt-6 min-w-0">
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter items">
+        {(["all", ...REINSPECT_ORDER] as const).filter((k) => k === "all" || counts[k]).map((k) => (
+          <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k}
+            className={`rounded-full border px-3 py-1.5 text-sm ${filter === k ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"}`}>
+            {k === "all" ? "All items" : REINSPECT_STATUS[k].label} <span className="opacity-60">{k === "all" ? items.filter((x) => x.reference).length : counts[k]}</span>
+          </button>
+        ))}
+      </div>
+      {report.summary_note && (
+        <div className="mb-6 space-y-1 rounded-xl border border-slate-200 bg-white p-5 text-sm leading-relaxed dark:border-slate-700 dark:bg-slate-800">
+          {report.summary_note.split("\n").map((line, k) => line.trim() ? <p key={k}>{line}</p> : null)}
+        </div>
+      )}
+      {sections.map((s) => {
+        const its = items.filter((it) => it.section_id === s.id && shown(it));
+        if (!its.length) return null;
+        return (
+          <section key={s.id} className="mb-10">
+            <h2 className="mb-3 border-b border-slate-200 pb-2 text-xl font-bold dark:border-slate-700">{s.name}</h2>
+            <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {its.map((it) => {
+                const ps = photos.filter((p) => p.report_item_id === it.id && p.kind === "photo");
+                const notes = comments.filter((c) => c.report_item_id === it.id);
+                return (
+                  <article key={it.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                    {ps[0] && (
+                      <div className="relative">
+                        <AnnotatedPhoto url={ps[0].url!} annotations={ps[0].annotations} alt={ps[0].caption ?? it.name} className="aspect-[4/3] w-full object-cover" />
+                        {ps.length > 1 && <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-medium text-white">{ps.length} photos</span>}
+                      </div>
+                    )}
+                    <div className="space-y-2 p-4">
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${it.reinspect_status ? RE_CLS[it.reinspect_status as ReinspectStatus] : "bg-slate-100 text-slate-500"}`}>{label(it.reinspect_status)}</span>
+                      <h3 className="font-semibold leading-snug">{it.name}</h3>
+                      {it.reference && <details className="text-sm text-slate-600 dark:text-slate-300"><summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-slate-500">Original finding</summary><p className="mt-1 whitespace-pre-line">{it.reference}</p></details>}
+                      {it.notes && <p className="text-sm">{it.notes}</p>}
+                      {notes.map((c) => <p key={c.id} className="text-sm"><strong>{c.title}.</strong> {c.body}</p>)}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {itemsBefore}
+    </main>
   );
 }

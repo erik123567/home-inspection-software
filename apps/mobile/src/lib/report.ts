@@ -1,4 +1,4 @@
-import { checkReport, type CheckIssue } from "@his/shared";
+import { checkRating, checkReport, type CheckIssue } from "@his/shared";
 import { db } from "./powersync/db";
 import { nowIso, uuid } from "./ids";
 import { supabase, WEB_URL } from "./supabase";
@@ -10,7 +10,9 @@ import { supabase, WEB_URL } from "./supabase";
 export async function startReportLocally(inspectionId: string): Promise<string> {
   const existing = await db.getOptional<{ id: string }>("SELECT id FROM reports WHERE inspection_id = ?", [inspectionId]);
   if (existing) return existing.id;
-  const insp = await db.get<{ company_id: string }>("SELECT company_id FROM inspections WHERE id = ?", [inspectionId]);
+  const insp = await db.get<{ company_id: string; reinspection_of: string | null }>("SELECT company_id, reinspection_of FROM inspections WHERE id = ?", [inspectionId]);
+  // Reinspection checklists are built by the office when the job is booked; they arrive with sync.
+  if (insp.reinspection_of) throw new Error("This reinspection's checklist hasn't downloaded yet. Connect to the internet and try again.");
   const tmpl =
     (await db.getOptional<{ id: string; version: number }>(
       `SELECT t.id, t.version FROM inspection_services isv JOIN services s ON s.id = isv.service_id JOIN templates t ON t.id = s.template_id
@@ -100,12 +102,13 @@ export async function publishReport(reportId: string, inspectionId: string): Pro
 
 /** Same pre-publish checks as the web editor, run on the phone's local copy. */
 export async function reportIssues(reportId: string): Promise<CheckIssue[]> {
-  const items = await db.getAll<{ id: string; name: string; section: string; rating: string | null }>(
-    "SELECT i.id, i.name, s.name AS section, i.rating FROM report_items i JOIN report_sections s ON s.id = i.section_id WHERE i.report_id = ? ORDER BY s.sort_order, i.sort_order", [reportId]);
+  const rows = await db.getAll<{ id: string; name: string; section: string; rating: string | null; reinspect_status: string | null; reference: string | null }>(
+    "SELECT i.id, i.name, s.name AS section, i.rating, i.reinspect_status, i.reference FROM report_items i JOIN report_sections s ON s.id = i.section_id WHERE i.report_id = ? ORDER BY s.sort_order, i.sort_order", [reportId]);
   const comments = await db.getAll<{ id: string; report_item_id: string; title: string; body: string; severity: string }>(
     "SELECT id, report_item_id, title, body, severity FROM item_comments WHERE report_id = ?", [reportId]);
   const media = await db.getAll<{ report_item_id: string | null; kind: string; upload_state: string }>(
     "SELECT m.report_item_id, m.kind, m.upload_state FROM media m JOIN reports r ON r.inspection_id = m.inspection_id WHERE r.id = ?", [reportId]);
+  const items = rows.map((r) => ({ id: r.id, name: r.name, section: r.section, rating: checkRating(r) }));
   return checkReport(items, comments, media);
 }
 

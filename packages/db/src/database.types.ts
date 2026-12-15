@@ -433,14 +433,14 @@ isOneToOne: false
                   ]
                 },"inspections": {
                   Row: {
-                    "access_notes": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"company_id": string,"created_at": string,"created_by": string | null,"discount_cents": number,"id": string,"internal_notes": string | null,"number": number,"property_id": string,"public_token": string,"published_at": string | null,"scheduled_end": string | null,"scheduled_start": string | null,"source": Database["public"]['Enums']["booking_source"],"status": Database["public"]['Enums']["inspection_status"],"subtotal_cents": number,"total_cents": number | null,"updated_at": string
+                    "access_notes": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"company_id": string,"created_at": string,"created_by": string | null,"discount_cents": number,"id": string,"internal_notes": string | null,"number": number,"property_id": string,"public_token": string,"published_at": string | null,"reinspection_of": string | null,"scheduled_end": string | null,"scheduled_start": string | null,"source": Database["public"]['Enums']["booking_source"],"status": Database["public"]['Enums']["inspection_status"],"subtotal_cents": number,"total_cents": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id": string,"public_token"?: string,"published_at"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
+                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id": string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
                   }
                   Update: {
-                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id"?: string,"public_token"?: string,"published_at"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
+                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id"?: string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -454,6 +454,12 @@ isOneToOne: false
       columns: ["property_id"]
 isOneToOne: false
       referencedRelation: "properties"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inspections_reinspection_of_fkey"
+      columns: ["reinspection_of"]
+isOneToOne: false
+      referencedRelation: "inspections"
       referencedColumns: ["id"]
     }
                   ]
@@ -743,14 +749,14 @@ isOneToOne: true
                   ]
                 },"report_items": {
                   Row: {
-                    "company_id": string,"created_at": string,"id": string,"info_values": NonNullable<Json>,"name": string,"notes": string | null,"rating": Database["public"]['Enums']["rating"] | null,"report_id": string,"section_id": string,"sort_order": number,"template_item_id": string | null,"updated_at": string
+                    "company_id": string,"created_at": string,"id": string,"info_values": NonNullable<Json>,"name": string,"notes": string | null,"rating": Database["public"]['Enums']["rating"] | null,"reference": string | null,"reinspect_comment_id": string | null,"reinspect_status": string | null,"report_id": string,"section_id": string,"sort_order": number,"template_item_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"created_at"?: string,"id"?: string,"info_values"?: NonNullable<Json>,"name": string,"notes"?: string | null,"rating"?: Database["public"]['Enums']["rating"] | null,"report_id": string,"section_id": string,"sort_order"?: number,"template_item_id"?: string | null,"updated_at"?: string
+                    "company_id": string,"created_at"?: string,"id"?: string,"info_values"?: NonNullable<Json>,"name": string,"notes"?: string | null,"rating"?: Database["public"]['Enums']["rating"] | null,"reference"?: string | null,"reinspect_comment_id"?: string | null,"reinspect_status"?: string | null,"report_id": string,"section_id": string,"sort_order"?: number,"template_item_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "company_id"?: string,"created_at"?: string,"id"?: string,"info_values"?: NonNullable<Json>,"name"?: string,"notes"?: string | null,"rating"?: Database["public"]['Enums']["rating"] | null,"report_id"?: string,"section_id"?: string,"sort_order"?: number,"template_item_id"?: string | null,"updated_at"?: string
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"info_values"?: NonNullable<Json>,"name"?: string,"notes"?: string | null,"rating"?: Database["public"]['Enums']["rating"] | null,"reference"?: string | null,"reinspect_comment_id"?: string | null,"reinspect_status"?: string | null,"report_id"?: string,"section_id"?: string,"sort_order"?: number,"template_item_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -758,6 +764,12 @@ isOneToOne: true
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "report_items_reinspect_comment_id_fkey"
+      columns: ["reinspect_comment_id"]
+isOneToOne: false
+      referencedRelation: "item_comments"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "report_items_report_id_fkey"
@@ -1115,6 +1127,9 @@ isOneToOne: false
                            },
 "report_company":
 { Args: { "rid": string }; Returns: string
+                           },
+"start_reinspection_report":
+{ Args: { "p_inspection_id": string }; Returns: string
                            },
 "start_report":
 { Args: { "p_inspection_id": string,"p_template_id"?: string }; Returns: string

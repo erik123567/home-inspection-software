@@ -184,3 +184,47 @@ export async function addNote(form: FormData) {
   await supabase.from("events").insert({ company_id: company.id, inspection_id: id, actor_user_id: userId, type: "note", data: { note } });
   revalidatePath(`/inspections/${id}`);
 }
+
+/** Books a reinspection of an inspection: same property, people and inspector, and a report built from the earlier findings. */
+export async function createReinspection(form: FormData) {
+  const { supabase, company, userId } = await requireOffice();
+  const origId = String(form.get("id"));
+  const { data: o } = await supabase.from("inspections").select(`
+    id, number, property_id, properties(*),
+    inspection_contacts(role, contacts(id, first_name, last_name, email, phone)),
+    inspection_inspectors(member_id, is_lead), reports(id)
+  `).eq("id", origId).maybeSingle();
+  if (!o?.properties || !o.reports) return;
+  const person = (role: string) => {
+    const c = o.inspection_contacts.find((x) => x.role === role)?.contacts;
+    return c ? { id: c.id, first_name: c.first_name, last_name: c.last_name, email: c.email, phone: c.phone } : null;
+  };
+  const pr = o.properties;
+  const property: PropertyInput = { street: pr.street, unit: pr.unit, city: pr.city, state_code: pr.state_code, postal_code: pr.postal_code,
+    square_feet: pr.square_feet, year_built: pr.year_built, foundation: pr.foundation };
+  const lead = o.inspection_inspectors.find((x) => x.is_lead) ?? o.inspection_inspectors[0];
+  const serviceId = str(form.get("service_id"));
+
+  const res = await createOrder(supabase, {
+    companyId: company.id,
+    property,
+    propertyId: o.property_id,
+    serviceIds: serviceId ? [serviceId] : [],
+    client: person("client") ?? { first_name: "", last_name: "" },
+    buyerAgent: person("buyer_agent"),
+    listingAgent: person("listing_agent"),
+    start: null,
+    memberId: lead?.member_id ?? null,
+    status: "requested",
+    source: "office",
+    internalNotes: `Reinspection of #${o.number}`,
+    createdBy: userId,
+  });
+  await supabase.from("inspections").update({ reinspection_of: o.id }).eq("id", res.id);
+  const { error } = await supabase.rpc("start_reinspection_report", { p_inspection_id: res.id });
+  if (error) console.error("start_reinspection_report failed", error);
+  // Back to "requested" until it's scheduled; building the report marks it in progress.
+  await supabase.from("inspections").update({ status: "requested" }).eq("id", res.id);
+  revalidatePath("/dashboard");
+  redirect(`/inspections/${res.id}`);
+}

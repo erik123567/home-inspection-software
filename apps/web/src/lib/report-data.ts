@@ -4,7 +4,7 @@ import { createAdminClient } from "./supabase/admin";
 export async function loadReport(inspectionId: string) {
   const db = createAdminClient();
   const { data: i } = await db.from("inspections").select(`
-    id, number, scheduled_start, public_token,
+    id, number, scheduled_start, public_token, reinspection_of,
     companies(name, phone, email, website, address, license_number, timezone, logo_path, brand_color),
     properties(*),
     inspection_contacts(role, contacts(first_name, last_name, email, phone)),
