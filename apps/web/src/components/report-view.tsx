@@ -11,7 +11,7 @@ const SEV: Record<string, { label: string; cls: string; order: number }> = {
 };
 const RATING: Record<string, string> = { inspected: "Inspected", not_inspected: "Not inspected", not_present: "Not present", deficient: "Deficient" };
 
-export function ReportView({ data, print }: { data: ReportData; print?: boolean }) {
+export function ReportView({ data, print, summaryOnly }: { data: ReportData; print?: boolean; summaryOnly?: boolean }) {
   const { inspection: i, report, sections, items, comments, media } = data;
   const c = i.companies!;
   const tz = c.timezone;
@@ -66,7 +66,7 @@ export function ReportView({ data, print }: { data: ReportData; print?: boolean 
         )}
       </section>
 
-      {sections.map((sec) => (
+      {!summaryOnly && sections.map((sec) => (
         <section key={sec.id} className="border-b border-slate-200 p-8">
           <h2 className="text-xl font-semibold">{sec.name}</h2>
           {sec.description && <p className="mt-1 text-xs text-slate-500">{sec.description}</p>}
