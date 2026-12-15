@@ -49,6 +49,7 @@ const media = new Table({
   company_id: column.text, inspection_id: column.text, report_item_id: column.text, item_comment_id: column.text, kind: column.text,
   storage_path: column.text, device_path: column.text, upload_state: column.text, width: column.integer, height: column.integer,
   duration_ms: column.integer, caption: column.text, taken_at: column.text, sort_order: column.integer, created_at: column.text,
+  annotations: column.text /* JSON */,
 }, { indexes: { item: ["report_item_id"], state: ["upload_state"] } });
 const voice_notes = new Table({
   company_id: column.text, inspection_id: column.text, report_item_id: column.text, media_id: column.text, transcript: column.text, status: column.text, source: column.text, created_at: column.text,
@@ -79,7 +80,7 @@ export const UPLOADABLE: Record<string, { booleans?: string[]; json?: string[] }
   report_sections: {},
   report_items: { json: ["info_values"] },
   item_comments: { booleans: ["in_summary"] },
-  media: {},
+  media: { json: ["annotations"] },
   voice_notes: {},
   ai_suggestions: {},
   capture_sessions: {},
