@@ -4,6 +4,7 @@ import type { Database, Tables } from "@his/db";
 import { renderMergeFields } from "@his/shared";
 import { formatAddress, formatDateTime, fullName } from "./format";
 import { createAdminClient } from "./supabase/admin";
+import { brandedEmailHtml } from "./branding";
 
 type DB = SupabaseClient<Database>;
 type Trigger = Tables<"automations">["trigger"];
@@ -19,13 +20,13 @@ export function smsConfigured() {
   return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
 }
 
-async function sendEmail(to: string, subject: string, text: string, replyTo?: string | null): Promise<string> {
+async function sendEmail(to: string, subject: string, text: string, replyTo?: string | null, html?: string): Promise<string> {
   const from = process.env.EMAIL_FROM!;
   if (process.env.RESEND_API_KEY) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [to], subject, text, reply_to: replyTo ?? undefined }),
+      body: JSON.stringify({ from, to: [to], subject, text, html, reply_to: replyTo ?? undefined }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`Resend ${res.status}: ${body.message ?? "send failed"}`);
@@ -34,7 +35,7 @@ async function sendEmail(to: string, subject: string, text: string, replyTo?: st
   const res = await fetch("https://api.postmarkapp.com/email", {
     method: "POST",
     headers: { "X-Postmark-Server-Token": process.env.POSTMARK_SERVER_TOKEN!, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ From: from, To: to, Subject: subject, TextBody: text, ReplyTo: replyTo ?? undefined, MessageStream: "outbound" }),
+    body: JSON.stringify({ From: from, To: to, Subject: subject, TextBody: text, HtmlBody: html, ReplyTo: replyTo ?? undefined, MessageStream: "outbound" }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Postmark ${res.status}: ${body.Message ?? "send failed"}`);
@@ -180,9 +181,12 @@ export async function scheduleTimeBased(db: DB, now = new Date()) {
   return queued;
 }
 
+type Brand = { name: string; logo_path: string | null; brand_color: string | null; phone: string | null; website: string | null; email: string | null };
+
 export async function sendDue(db: DB, now = new Date(), limit = 100) {
   const { data: due } = await db.from("messages").select("*").eq("status", "queued").lte("send_at", now.toISOString()).order("send_at").limit(limit);
   const result = { sent: 0, failed: 0, skipped: 0 };
+  const brands = new Map<string, Brand | null>();
   for (const m of due ?? []) {
     // Don't send stale reminders if sending was off for a while.
     if (now.getTime() - new Date(m.send_at).getTime() > 24 * 3_600_000) {
@@ -194,7 +198,15 @@ export async function sendDue(db: DB, now = new Date(), limit = 100) {
     if (!ready) { result.skipped++; continue; }
     try {
       const providerId = m.channel === "email"
-        ? await sendEmail(m.to_address, m.subject ?? "", m.body, process.env.EMAIL_REPLY_TO)
+        ? await (async () => {
+          if (!brands.has(m.company_id)) {
+            const { data } = await db.from("companies").select("name, logo_path, brand_color, phone, website, email").eq("id", m.company_id).maybeSingle();
+            brands.set(m.company_id, data);
+          }
+          const b = brands.get(m.company_id);
+          // Replies go to the company's own inbox unless a platform-wide reply-to is set.
+          return sendEmail(m.to_address, m.subject ?? "", m.body, process.env.EMAIL_REPLY_TO ?? b?.email, b ? brandedEmailHtml(m.body, b) : undefined);
+        })()
         : await sendSms(m.to_address, m.body);
       await db.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), provider_id: providerId, error: null }).eq("id", m.id);
       result.sent++;

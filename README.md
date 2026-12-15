@@ -135,6 +135,19 @@ photo counts (tap for full text and all photos), a gallery view, dark mode, and 
 card that adds it to the repair request. "Summary PDF" prints just the cover and summary
 (`report.pdf?summary=1`); the full PDF still uses the print layout.
 
+## Reinspections, branding, phone markup
+
+- **Reinspections.** On a job with a report, "Book a reinspection" creates a new job for the same
+  property, client, agents and inspector (with a fee or no charge), then you schedule it. Its report
+  lists every earlier finding except informational notes; mark each Repaired, Partially repaired,
+  Not repaired or Not accessible on the phone or web, and add notes and photos as usual. The client
+  report and PDF lead with what's still open.
+- **Branding.** Settings → Branding takes a logo and an accent color. They show on the web
+  report, PDF, booking page, and a branded HTML version of every email. Replies go to the
+  company's email.
+- **Phone photo markup.** Tap a photo to draw arrows, circles and labels and add a caption. It
+  uses the same format as the web editor, so the markup shows on the report and PDF.
+
 ## Accounts needed to go live
 
 Step-by-step setup: [docs/go-live.md](docs/go-live.md).

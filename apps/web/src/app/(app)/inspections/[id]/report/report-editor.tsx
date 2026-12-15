@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables, Enums } from "@his/db";
 import { Badge, Button, Input, Select, Textarea } from "@/components/ui";
-import { checkReport, type CheckIssue } from "@his/shared";
+import { checkRating, checkReport, REINSPECT_STATUS, type CheckIssue, type ReinspectStatus } from "@his/shared";
 import type { ReviewIssue } from "@/lib/ai/review";
 import { PhotoMarkup } from "./photo-markup";
 import { MarkupLayer } from "@/components/annotated-photo";
@@ -32,6 +32,11 @@ const RATINGS: { value: Enums<"rating">; label: string; style: string }[] = [
   { value: "not_present", label: "Not present", style: "bg-slate-400 text-white" },
   { value: "deficient", label: "Deficient", style: "bg-rose-600 text-white" },
 ];
+
+const REINSPECT_STYLE: Record<ReinspectStatus, string> = {
+  repaired: "bg-emerald-600 text-white", partially_repaired: "bg-amber-500 text-white",
+  not_repaired: "bg-rose-600 text-white", not_accessible: "bg-slate-500 text-white",
+};
 
 export const SEVERITY: Record<string, { label: string; style: string }> = {
   info: { label: "Info", style: "bg-slate-100 text-slate-700" },
@@ -89,7 +94,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
     };
     setComments((all) => [...all, row]);
     const saved = track(supabase.from("item_comments").insert(row));
-    if (["deficiency", "safety"].includes(row.severity) && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
+    if (["deficiency", "safety"].includes(row.severity) && !item.reference && item.rating !== "deficient") updateItem(item.id, { rating: "deficient" });
     return { id: row.id, saved };
   };
 
@@ -172,7 +177,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
   const sectionName = (id: string) => data.sections.find((x) => x.id === id)?.name ?? "";
   const runChecks = () => checkReport(
     [...items].sort((a, b) => data.sections.findIndex((x) => x.id === a.section_id) - data.sections.findIndex((x) => x.id === b.section_id) || a.sort_order - b.sort_order)
-      .map((i) => ({ id: i.id, name: i.name, section: sectionName(i.section_id), rating: i.rating })),
+      .map((i) => ({ id: i.id, name: i.name, section: sectionName(i.section_id), rating: checkRating(i) })),
     comments, media.map((m) => ({ report_item_id: m.report_item_id, kind: m.kind, upload_state: m.upload_state })),
   );
   const publish = () => startPublish(async () => {
@@ -190,7 +195,7 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
   const sectionItems = items.filter((i) => i.section_id === sectionId);
   const progress = (sid: string) => {
     const its = items.filter((i) => i.section_id === sid);
-    return `${its.filter((i) => i.rating).length}/${its.length}`;
+    return `${its.filter((i) => i.rating || i.reinspect_status).length}/${its.length}`;
   };
   const defects = comments.filter((c) => ["deficiency", "safety", "recommendation"].includes(c.severity)).length;
 
@@ -249,13 +254,29 @@ export function ReportEditor({ data, publicToken }: { data: EditorData; publicTo
             <article key={item.id} className="rounded-lg border border-slate-200 bg-white p-4">
               <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold">{item.name}</h3>
+                {item.reference ? (
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Reinspection result">
+                    {(Object.keys(REINSPECT_STATUS) as ReinspectStatus[]).map((k) => (
+                      <button key={k} type="button" aria-pressed={item.reinspect_status === k}
+                        onClick={() => updateItem(item.id, { reinspect_status: item.reinspect_status === k ? null : k })}
+                        className={`rounded-full px-2.5 py-1 text-xs ${item.reinspect_status === k ? REINSPECT_STYLE[k] : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{REINSPECT_STATUS[k].label}</button>
+                    ))}
+                  </div>
+                ) : (
                 <div className="flex flex-wrap gap-1">
                   {RATINGS.map((r) => (
                     <button key={r.value} type="button" onClick={() => updateItem(item.id, { rating: item.rating === r.value ? null : r.value })}
                       className={`rounded-full px-2.5 py-1 text-xs ${item.rating === r.value ? r.style : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{r.label}</button>
                   ))}
                 </div>
+                )}
               </header>
+              {item.reference && (
+                <div className="mb-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Original finding</p>
+                  <p className="mt-1 whitespace-pre-line">{item.reference}</p>
+                </div>
+              )}
 
               {fields.length > 0 && (
                 <div className="mb-3 grid gap-2 sm:grid-cols-3">

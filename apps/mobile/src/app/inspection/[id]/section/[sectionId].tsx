@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, usePowerSync } from "@powersync/react";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
@@ -8,12 +8,16 @@ import { addLibraryComment, decideSuggestion, readDataPlate, reviseComment, type
 import { deleteMedia, saveMedia } from "@/lib/media";
 import { nowIso, uuid } from "@/lib/ids";
 import { Button, Chip, Field, colors, s, SEVERITY } from "@/components/ui";
+import { MarkupSvg, storedMarkup } from "@/components/markup";
+import { REINSPECT_STATUS, type ReinspectStatus } from "@his/shared";
 
-type Item = { id: string; name: string; rating: string | null; info_values: string | null; notes: string | null; template_item_id: string | null; report_id: string; company_id: string; inspection_id: string; info_fields: string | null };
+type Item = { id: string; name: string; rating: string | null; reinspect_status: string | null; reference: string | null; info_values: string | null; notes: string | null; template_item_id: string | null; report_id: string; company_id: string; inspection_id: string; info_fields: string | null };
 type Comment = { id: string; title: string; body: string; severity: string; location: string | null; report_item_id: string };
 type Lib = { id: string; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; template_item_id: string | null };
-type Media = { id: string; device_path: string | null; kind: string; upload_state: string; report_item_id: string };
+type Media = { id: string; device_path: string | null; kind: string; upload_state: string; report_item_id: string; annotations: string | null };
 type VoiceNote = { id: string; report_item_id: string; transcript: string | null; status: string };
+
+const RE_COLOR: Record<ReinspectStatus, string> = { repaired: colors.success, partially_repaired: colors.amber, not_repaired: colors.danger, not_accessible: "#475569" };
 
 const RATINGS = [
   { v: "inspected", l: "Inspected", c: colors.success },
@@ -29,7 +33,7 @@ export default function SectionScreen() {
     `SELECT ri.*, r.inspection_id, ti.info_fields FROM report_items ri JOIN reports r ON r.id = ri.report_id LEFT JOIN template_items ti ON ti.id = ri.template_item_id
      WHERE ri.section_id = ? ORDER BY ri.sort_order`, [sectionId]).data;
   const comments = useQuery<Comment>("SELECT c.* FROM item_comments c JOIN report_items i ON i.id = c.report_item_id WHERE i.section_id = ? ORDER BY c.sort_order", [sectionId]).data;
-  const media = useQuery<Media>("SELECT m.id, m.device_path, m.kind, m.upload_state, m.report_item_id FROM media m JOIN report_items i ON i.id = m.report_item_id WHERE i.section_id = ? ORDER BY m.sort_order", [sectionId]).data;
+  const media = useQuery<Media>("SELECT m.id, m.device_path, m.kind, m.upload_state, m.report_item_id, m.annotations FROM media m JOIN report_items i ON i.id = m.report_item_id WHERE i.section_id = ? ORDER BY m.sort_order", [sectionId]).data;
   const notes = useQuery<VoiceNote>("SELECT v.id, v.report_item_id, v.transcript, v.status FROM voice_notes v JOIN report_items i ON i.id = v.report_item_id WHERE i.section_id = ? AND (v.source IS NULL OR v.source = 'voice') ORDER BY v.created_at", [sectionId]).data;
   const suggestions = useQuery<AiSuggestion>(
     "SELECT a.* FROM ai_suggestions a JOIN report_items i ON i.id = a.report_item_id WHERE i.section_id = ? AND a.decision = 'pending' ORDER BY a.confidence DESC", [sectionId]).data;
@@ -100,8 +104,19 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
     <View style={s.card}>
       <Text style={s.h2}>{item.name}</Text>
       <View style={[s.row, { flexWrap: "wrap" }]}>
-        {RATINGS.map((r) => <Chip key={r.v} label={r.l} active={item.rating === r.v} activeColor={r.c} onPress={() => setRating(r.v)} />)}
+        {item.reference
+          ? (Object.keys(REINSPECT_STATUS) as ReinspectStatus[]).map((k) => (
+            <Chip key={k} label={REINSPECT_STATUS[k].label} active={item.reinspect_status === k} activeColor={RE_COLOR[k]}
+              onPress={() => db.execute("UPDATE report_items SET reinspect_status = ?, updated_at = ? WHERE id = ?", [item.reinspect_status === k ? null : k, nowIso(), item.id])} />
+          ))
+          : RATINGS.map((r) => <Chip key={r.v} label={r.l} active={item.rating === r.v} activeColor={r.c} onPress={() => setRating(r.v)} />)}
       </View>
+      {item.reference ? (
+        <View style={{ backgroundColor: "#f1f5f9", borderRadius: 8, padding: 10, gap: 2 }}>
+          <Text style={[s.muted, { fontSize: 12, fontWeight: "600" }]}>ORIGINAL FINDING</Text>
+          <Text style={s.text}>{item.reference}</Text>
+        </View>
+      ) : null}
 
       {fields.map((f) => (
         <View key={f.label} style={{ gap: 4 }}>
@@ -165,7 +180,10 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
       {media.length > 0 && (
         <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
           {media.map((m) => (
-            <Pressable key={m.id} onLongPress={() => Alert.alert(m.kind === "photo" ? "Photo" : "Delete?", undefined, [
+            <Pressable key={m.id} accessibilityLabel={m.kind === "photo" ? "Photo. Tap to mark up, hold for more" : undefined}
+              onPress={() => { if (m.kind === "photo" && m.device_path) router.push(`/inspection/${item.inspection_id}/markup?mediaId=${m.id}`); }}
+              onLongPress={() => Alert.alert(m.kind === "photo" ? "Photo" : "Delete?", undefined, [
+              ...(m.kind === "photo" && m.device_path ? [{ text: "✏️ Mark up", onPress: () => router.push(`/inspection/${item.inspection_id}/markup?mediaId=${m.id}`) }] : []),
               ...(m.kind === "photo" ? [{ text: "🔎 Read data plate", onPress: async () => {
                 const r = await readDataPlate(m, m.report_item_id);
                 Alert.alert(r.error ? "Couldn't read it" : "Added", r.error ?? `${r.title}${r.recallsChecked ? "" : "\n\nRecalls weren't checked (the recall database didn't answer)."}`);
@@ -174,7 +192,7 @@ function ItemCard({ item, comments, media, notes, suggestions, onAddComment }: {
               { text: "Cancel", style: "cancel" as const },
             ])}>
               {m.kind === "photo" && m.device_path
-                ? <Image source={{ uri: m.device_path }} style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0" }} />
+                ? <Thumb uri={m.device_path} annotations={m.annotations} />
                 : <View style={{ width: 96, height: 72, borderRadius: 6, backgroundColor: "#e2e8f0", alignItems: "center", justifyContent: "center" }}><Text style={s.muted}>{m.kind === "audio" ? "🎙 Voice" : "🎬 Video"}</Text></View>}
               {m.upload_state !== "uploaded" && <Text style={{ position: "absolute", top: 2, left: 4, fontSize: 10, color: "#fff" }}>⬆︎</Text>}
             </Pressable>
@@ -226,5 +244,20 @@ function CommentPicker({ item, onClose }: { item: Item | null; onClose: () => vo
         />
       </View>
     </Modal>
+  );
+}
+
+/** Photo thumbnail with its markup drawn on top (cropped like the photo). */
+function Thumb({ uri, annotations }: { uri: string; annotations: string | null }) {
+  const a = storedMarkup(annotations);
+  return (
+    <View style={{ width: 96, height: 72, borderRadius: 6, overflow: "hidden", backgroundColor: "#e2e8f0" }}>
+      <Image source={{ uri }} style={{ width: 96, height: 72 }} />
+      {a && a.shapes.length > 0 && (
+        <View style={{ position: "absolute", left: 0, top: (72 - 96 / a.aspect) / 2 }}>
+          <MarkupSvg shapes={a.shapes} aspect={a.aspect} width={96} />
+        </View>
+      )}
+    </View>
   );
 }
