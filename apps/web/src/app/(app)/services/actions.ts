@@ -53,3 +53,23 @@ export async function deleteRule(form: FormData) {
   await supabase.from("pricing_rules").delete().eq("id", String(form.get("id")));
   revalidatePath("/services");
 }
+
+export async function savePromo(form: FormData) {
+  const { supabase, company } = await requireOffice();
+  const code = String(form.get("code") ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  const kind = form.get("kind") === "amount" ? "amount" : "percent";
+  const raw = Number(form.get("value"));
+  const value = kind === "amount" ? Math.round(raw * 100) : Math.round(raw);
+  if (!/^[A-Z0-9_-]{2,30}$/.test(code) || !(value > 0) || (kind === "percent" && value > 100)) return;
+  await supabase.from("promo_codes").insert({
+    company_id: company.id, code, kind, value,
+    expires_on: str(form.get("expires_on")), max_uses: int(form.get("max_uses")),
+  });
+  revalidatePath("/services");
+}
+
+export async function togglePromo(form: FormData) {
+  const { supabase } = await requireOffice();
+  await supabase.from("promo_codes").update({ is_active: form.get("active") === "1" }).eq("id", String(form.get("id")));
+  revalidatePath("/services");
+}
