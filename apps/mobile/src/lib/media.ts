@@ -59,7 +59,7 @@ export async function uploadPendingMedia() {
       await db.execute("UPDATE media SET upload_state = 'uploaded' WHERE id = ?", [m.id]);
       if (m.kind === "audio") audioUploaded = true;
     }
-    if (audioUploaded) void requestVoiceNoteMatching();
+    if (audioUploaded) { void requestVoiceNoteMatching(); void import("./capture").then((m) => m.nudgeWaitingSessions()); }
   } finally {
     running = false;
   }

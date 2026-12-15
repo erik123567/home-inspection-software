@@ -112,6 +112,29 @@ All of these use the same Anthropic key and the company's "AI comment suggestion
 - **Change a comment by instruction.** Under each comment: "make it a safety issue, it's by the dryer". On the phone, use the keyboard's microphone.
 - **Ask about your report.** Clients and buyer's agents can ask questions on the report page. Answers come only from the report, link to the items used, decline legal or negotiation advice, are limited to 40 a day per inspection, and are listed on the inspection page. Turn it off in Settings.
 
+## Hands-free and rapid-fire capture
+
+- **Hands-free (phone):** start it at the beginning of a walk-through and just talk. The phone
+  records in rolling clips (screen stays awake, keeps recording in the background) and photos
+  taken from that screen are saved unassigned with their time. On Finish, `/api/ai/capture`
+  transcribes the clips, and Claude splits the talk into separate findings, puts each on the
+  right report item, matches your comment library (or drafts a comment in your voice), and
+  attaches the photos you took while talking about it.
+- **Rapid-fire (phone):** shoot every photo first. Then open the talk-through: one photo at a
+  time, hold to talk, it moves to the next. Claude sees each photo with what you said about it.
+- **Review first:** nothing goes into the report until you add it. The phone has a Findings
+  screen ("Add all placed findings", change the item, dismiss); the web report editor shows the
+  same suggestions, plus an amber panel for findings Claude couldn't place.
+- Sessions live in `capture_sessions`; `/api/cron/ai` retries any that are waiting on uploads.
+
+## Web report
+
+The client and agent web report is interactive: cover photo and home facts, client and agent
+contacts, filter pills by category, a sticky section list with counts, finding cards with
+photo counts (tap for full text and all photos), a gallery view, dark mode, and a "+" on each
+card that adds it to the repair request. "Summary PDF" prints just the cover and summary
+(`report.pdf?summary=1`); the full PDF still uses the print layout.
+
 ## Accounts needed to go live
 
 Step-by-step setup: [docs/go-live.md](docs/go-live.md).

@@ -97,17 +97,23 @@ isOneToOne: false
                   ]
                 },"ai_suggestions": {
                   Row: {
-                    "company_id": string,"confidence": number | null,"created_at": string,"decided_at": string | null,"decision": string,"id": string,"inspection_id": string,"library_comment_id": string | null,"location": string | null,"model": string | null,"reason": string | null,"report_item_id": string | null,"severity": Database["public"]['Enums']["comment_severity"] | null,"suggested_body": string | null,"suggested_title": string | null,"updated_at": string,"voice_note_id": string | null
+                    "capture_session_id": string | null,"company_id": string,"confidence": number | null,"created_at": string,"decided_at": string | null,"decision": string,"id": string,"inspection_id": string,"library_comment_id": string | null,"location": string | null,"media_ids": (string)[],"model": string | null,"reason": string | null,"report_item_id": string | null,"said": string | null,"severity": Database["public"]['Enums']["comment_severity"] | null,"suggested_body": string | null,"suggested_title": string | null,"updated_at": string,"voice_note_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_id": string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id": string,"library_comment_id"?: string | null,"location"?: string | null,"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
+                    "capture_session_id"?: string | null,"company_id": string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id": string,"library_comment_id"?: string | null,"location"?: string | null,"media_ids"?: (string)[],"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"said"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
                   }
                   Update: {
-                    "company_id"?: string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id"?: string,"library_comment_id"?: string | null,"location"?: string | null,"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
+                    "capture_session_id"?: string | null,"company_id"?: string,"confidence"?: number | null,"created_at"?: string,"decided_at"?: string | null,"decision"?: string,"id"?: string,"inspection_id"?: string,"library_comment_id"?: string | null,"location"?: string | null,"media_ids"?: (string)[],"model"?: string | null,"reason"?: string | null,"report_item_id"?: string | null,"said"?: string | null,"severity"?: Database["public"]['Enums']["comment_severity"] | null,"suggested_body"?: string | null,"suggested_title"?: string | null,"updated_at"?: string,"voice_note_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "ai_suggestions_capture_session_id_fkey"
+      columns: ["capture_session_id"]
+isOneToOne: false
+      referencedRelation: "capture_sessions"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "ai_suggestions_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
@@ -188,6 +194,32 @@ isOneToOne: false
       columns: ["member_id"]
 isOneToOne: false
       referencedRelation: "company_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"capture_sessions": {
+                  Row: {
+                    "attempts": number,"company_id": string,"created_at": string,"created_by": string | null,"ended_at": string | null,"error": string | null,"findings": number | null,"id": string,"inspection_id": string,"mode": string,"started_at": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"company_id": string,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"error"?: string | null,"findings"?: number | null,"id"?: string,"inspection_id": string,"mode": string,"started_at"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"ended_at"?: string | null,"error"?: string | null,"findings"?: number | null,"id"?: string,"inspection_id"?: string,"mode"?: string,"started_at"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "capture_sessions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "capture_sessions_inspection_id_fkey"
+      columns: ["inspection_id"]
+isOneToOne: false
+      referencedRelation: "inspections"
       referencedColumns: ["id"]
     }
                   ]
@@ -995,17 +1027,23 @@ isOneToOne: false
                   ]
                 },"voice_notes": {
                   Row: {
-                    "attempts": number,"company_id": string,"created_at": string,"created_by": string | null,"error": string | null,"id": string,"inspection_id": string,"media_id": string | null,"report_item_id": string | null,"source": string,"status": string,"transcript": string | null,"updated_at": string
+                    "attempts": number,"capture_session_id": string | null,"company_id": string,"created_at": string,"created_by": string | null,"duration_ms": number | null,"error": string | null,"id": string,"inspection_id": string,"media_id": string | null,"photo_id": string | null,"report_item_id": string | null,"source": string,"started_at": string | null,"status": string,"transcript": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"company_id": string,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"inspection_id": string,"media_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"status"?: string,"transcript"?: string | null,"updated_at"?: string
+                    "attempts"?: number,"capture_session_id"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"duration_ms"?: number | null,"error"?: string | null,"id"?: string,"inspection_id": string,"media_id"?: string | null,"photo_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"started_at"?: string | null,"status"?: string,"transcript"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "attempts"?: number,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"inspection_id"?: string,"media_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"status"?: string,"transcript"?: string | null,"updated_at"?: string
+                    "attempts"?: number,"capture_session_id"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"duration_ms"?: number | null,"error"?: string | null,"id"?: string,"inspection_id"?: string,"media_id"?: string | null,"photo_id"?: string | null,"report_item_id"?: string | null,"source"?: string,"started_at"?: string | null,"status"?: string,"transcript"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "voice_notes_capture_session_id_fkey"
+      columns: ["capture_session_id"]
+isOneToOne: false
+      referencedRelation: "capture_sessions"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "voice_notes_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
@@ -1020,6 +1058,12 @@ isOneToOne: false
     },{
       foreignKeyName: "voice_notes_media_id_fkey"
       columns: ["media_id"]
+isOneToOne: false
+      referencedRelation: "media"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "voice_notes_photo_id_fkey"
+      columns: ["photo_id"]
 isOneToOne: false
       referencedRelation: "media"
       referencedColumns: ["id"]

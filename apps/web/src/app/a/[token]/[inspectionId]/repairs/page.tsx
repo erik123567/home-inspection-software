@@ -23,7 +23,7 @@ export default async function AgentRepairs({ params }: PageProps<"/a/[token]/[in
       <p className="mt-2 text-sm text-slate-600">Your buyer sees and edits this same list. <Link className="underline" href={`/a/${token}/${inspectionId}/report`}>Open the full report</Link>.</p>
       {data.request?.updated_by && <p className="mt-2 text-xs text-slate-500">Last saved by {data.request.updated_by}.</p>}
       <div className="mt-6">
-        <RepairBuilder comments={data.comments} initialLines={data.lines} initialNotes={data.request?.notes ?? null}
+        <RepairBuilder draftKey={`his-repairs-${data.inspection.id}`} comments={data.comments} initialLines={data.lines} initialNotes={data.request?.notes ?? null}
           save={saveAgentRepairs.bind(null, token, inspectionId)} pdfHref={`/a/${token}/${inspectionId}/repairs.pdf`} />
       </div>
     </main>

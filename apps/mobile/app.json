@@ -46,7 +46,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Record voice notes during inspections."
+          "microphonePermission": "Record voice notes and hands-free walk-throughs during inspections.",
+          "enableBackgroundRecording": true
         }
       ]
     ],

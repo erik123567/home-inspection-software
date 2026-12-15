@@ -5,10 +5,10 @@ export async function loadReport(inspectionId: string) {
   const db = createAdminClient();
   const { data: i } = await db.from("inspections").select(`
     id, number, scheduled_start, public_token,
-    companies(name, phone, email, website, license_number, timezone),
+    companies(name, phone, email, website, address, license_number, timezone),
     properties(*),
-    inspection_contacts(role, contacts(first_name, last_name)),
-    inspection_inspectors(company_members(display_name, license_number))
+    inspection_contacts(role, contacts(first_name, last_name, email, phone)),
+    inspection_inspectors(company_members(display_name, license_number, email, phone))
   `).eq("id", inspectionId).single();
   const { data: report } = await db.from("reports").select("*").eq("inspection_id", inspectionId).maybeSingle();
   if (!i || !report) return null;

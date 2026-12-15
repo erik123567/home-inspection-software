@@ -39,7 +39,7 @@ export default async function ClientRepairs({ params, searchParams }: PageProps<
       {access.mode === "preview" && <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">Preview: only the client and their agent can edit this.</p>}
       {data.request?.updated_by && <p className="mt-2 text-xs text-slate-500">Last saved by {data.request.updated_by}.</p>}
       <div className="mt-6">
-        <RepairBuilder comments={data.comments} initialLines={data.lines} initialNotes={data.request?.notes ?? null}
+        <RepairBuilder draftKey={`his-repairs-${data.inspection.id}`} comments={data.comments} initialLines={data.lines} initialNotes={data.request?.notes ?? null}
           save={save} readOnly={access.mode !== "client"} pdfHref={`/r/${token}/repairs.pdf${access.mode === "preview" ? "?preview=1" : ""}`} />
       </div>
     </main>

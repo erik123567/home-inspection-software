@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { REPAIR_ACTIONS, repairTotals, suggestedCredit, type RepairAction, type RepairLine } from "@his/shared";
 import type { RepairComment } from "@/lib/repairs";
 import { Button, Select, Textarea } from "@/components/ui";
@@ -11,15 +11,18 @@ const SEV: Record<string, { label: string; cls: string; rank: number }> = {
   maintenance: { label: "Maintenance", cls: "bg-sky-100 text-sky-800", rank: 3 },
   info: { label: "Info", cls: "bg-slate-100 text-slate-700", rank: 4 },
 };
+const newLine = (c: RepairComment): RepairLine => ({ comment_id: c.id, action: c.severity === "safety" || c.severity === "deficiency" ? "repair" : "evaluate", credit_cents: null, note: null });
 const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
 
-export function RepairBuilder({ comments, initialLines, initialNotes, save, pdfHref, readOnly }: {
+export function RepairBuilder({ comments, initialLines, initialNotes, save, pdfHref, readOnly, draftKey }: {
   comments: RepairComment[];
   initialLines: RepairLine[];
   initialNotes: string | null;
   save: (lines: RepairLine[], notes: string) => Promise<{ error?: string }>;
   pdfHref: string;
   readOnly?: boolean;
+  /** localStorage key where the web report keeps items picked with its "+" buttons. */
+  draftKey?: string;
 }) {
   const [lines, setLines] = useState<Record<string, RepairLine>>(Object.fromEntries(initialLines.map((l) => [l.comment_id, l])));
   const [notes, setNotes] = useState(initialNotes ?? "");
@@ -27,6 +30,19 @@ export function RepairBuilder({ comments, initialLines, initialNotes, save, pdfH
   const [status, setStatus] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, start] = useTransition();
+
+  useEffect(() => {
+    if (!draftKey || readOnly) return;
+    let ids: string[] = [];
+    try { ids = JSON.parse(localStorage.getItem(draftKey) ?? "[]"); } catch { /* ignore */ }
+    const add = comments.filter((c) => ids.includes(c.id) && !initialLines.some((l) => l.comment_id === c.id));
+    if (!add.length) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setLines((all) => ({ ...all, ...Object.fromEntries(add.map((c) => [c.id, newLine(c)])) }));
+    setDirty(true);
+    setStatus(`Added ${add.length} item${add.length === 1 ? "" : "s"} you picked in the report. Save to keep them.`);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [draftKey, readOnly, comments, initialLines]);
 
   const major = comments.filter((c) => (SEV[c.severity]?.rank ?? 9) <= 2);
   const minor = comments.filter((c) => (SEV[c.severity]?.rank ?? 9) > 2);
@@ -37,7 +53,7 @@ export function RepairBuilder({ comments, initialLines, initialNotes, save, pdfH
   const toggle = (c: RepairComment) => change((all) => {
     const next = { ...all };
     if (next[c.id]) delete next[c.id];
-    else next[c.id] = { comment_id: c.id, action: c.severity === "safety" || c.severity === "deficiency" ? "repair" : "evaluate", credit_cents: null, note: null };
+    else next[c.id] = newLine(c);
     return next;
   });
   const patch = (id: string, p: Partial<RepairLine>) => change((all) => ({ ...all, [id]: { ...all[id], ...p } }));
@@ -113,7 +129,7 @@ export function RepairBuilder({ comments, initialLines, initialNotes, save, pdfH
             <Button disabled={saving || !dirty} onClick={() => start(async () => {
               const res = await save(selected, notes);
               setStatus(res.error ?? "Saved");
-              if (!res.error) setDirty(false);
+              if (!res.error) { setDirty(false); if (draftKey) localStorage.removeItem(draftKey); }
             })}>{saving ? "Saving…" : "Save"}</Button>
           )}
           <a href={pdfHref} onClick={(e) => { if (dirty) { e.preventDefault(); setStatus("Save first, then download."); } }}

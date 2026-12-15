@@ -54,14 +54,14 @@ How to work:
 - Return an empty list if the note has no reportable observation (for example a reminder to self or background noise).
 - Return at most 4 suggestions.`;
 
-function libraryBlock(library: LibraryEntry[]) {
+export function libraryBlock(library: LibraryEntry[]) {
   const lines = library.map(
     (c) =>
       `<comment id="${c.id}" item="${escape(c.item ?? "Any item")}" severity="${c.severity}">\n<title>${escape(c.title)}</title>\n<body>${escape(c.body)}</body>\n</comment>`,
   );
   return `<comment_library>\n${lines.join("\n")}\n</comment_library>`;
 }
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export async function matchNote(opts: {
   library: LibraryEntry[];

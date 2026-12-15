@@ -9,6 +9,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/r/[token]/re
   if (!/^[a-f0-9]{36}$/.test(token)) return new NextResponse("Not found", { status: 404 });
   const access = await reportAccess(token, { preview: request.nextUrl.searchParams.get("preview") === "1" });
   if (access.mode === "locked") return new NextResponse("Report not available yet", { status: 403 });
+  const summary = request.nextUrl.searchParams.get("summary") === "1";
   const origin = process.env.PDF_RENDER_ORIGIN ?? request.nextUrl.origin;
-  return pdfResponse(await renderPdf(`${origin}/r/${token}/report?print=1&render=${signRender(token)}`), "inspection-report.pdf");
+  return pdfResponse(await renderPdf(`${origin}/r/${token}/report?print=1${summary ? "&summary=1" : ""}&render=${signRender(token)}`), summary ? "inspection-summary.pdf" : "inspection-report.pdf");
 }

@@ -46,13 +46,15 @@ export async function startReportLocally(inspectionId: string): Promise<string> 
   return reportId;
 }
 
-export async function addLibraryComment(reportId: string, reportItemId: string, companyId: string, lib: { id: string | null; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; location?: string | null } | null) {
+export async function addLibraryComment(reportId: string, reportItemId: string, companyId: string, lib: { id: string | null; title: string; body: string; severity: string; cost_low_cents: number | null; cost_high_cents: number | null; location?: string | null } | null): Promise<string> {
   const n = await db.get<{ n: number }>("SELECT count(*) AS n FROM item_comments WHERE report_item_id = ?", [reportItemId]);
   const severe = lib && ["deficiency", "safety"].includes(lib.severity);
+  const id = uuid();
   await db.execute(`INSERT INTO item_comments (id, company_id, report_id, report_item_id, library_comment_id, title, body, severity, location, in_summary, cost_low_cents, cost_high_cents, sort_order)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [uuid(), companyId, reportId, reportItemId, lib?.id ?? null, lib?.title ?? "Comment", lib?.body ?? "", lib?.severity ?? "info", lib?.location ?? null, severe ? 1 : 0, lib?.cost_low_cents ?? null, lib?.cost_high_cents ?? null, n.n]);
+    [id, companyId, reportId, reportItemId, lib?.id ?? null, lib?.title ?? "Comment", lib?.body ?? "", lib?.severity ?? "info", lib?.location ?? null, severe ? 1 : 0, lib?.cost_low_cents ?? null, lib?.cost_high_cents ?? null, n.n]);
   if (severe) await db.execute("UPDATE report_items SET rating = 'deficient' WHERE id = ?", [reportItemId]);
+  return id;
 }
 
 export type AiSuggestion = {

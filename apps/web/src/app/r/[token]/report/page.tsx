@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { reportAccess } from "@/lib/report-access";
 import { loadReport } from "@/lib/report-data";
 import { ReportView } from "@/components/report-view";
+import { InteractiveReport } from "@/components/report-interactive";
 import { ReportQa } from "@/components/report-qa";
 import { qaEnabled } from "@/lib/report-qa";
 import { askClientReport } from "./actions";
@@ -25,19 +26,14 @@ export default async function PublicReport({ params, searchParams }: PageProps<"
   }
   const data = await loadReport(access.inspectionId);
   if (!data) notFound();
-  const print = sp.print === "1";
+  if (sp.print === "1") return <main><ReportView data={data} print summaryOnly={sp.summary === "1"} /></main>;
+  const q = access.mode === "preview" ? "?preview=1" : "";
   return (
-    <main className={print ? "" : "pb-12"}>
-      {!print && (
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-slate-900 px-4 py-2 text-sm text-white print:hidden">
-          <span>{access.mode === "preview" ? "Preview: the client can't see this until it's released." : "Inspection report"}</span>
-          <a className="rounded bg-white px-3 py-1 font-medium text-slate-900" href={`/r/${token}/report.pdf${access.mode === "preview" ? "?preview=1" : ""}`}>Download PDF</a>
-        </div>
-      )}
-      <ReportView data={data} print={print} />
-      {!print && await qaEnabled(access.inspectionId) && (
+    <InteractiveReport data={data} pdfHref={`/r/${token}/report.pdf${q}`} summaryPdfHref={`/r/${token}/report.pdf?summary=1${q ? "&preview=1" : ""}`}
+      repairsHref={`/r/${token}/repairs${q}`} notice={access.mode === "preview" ? "Preview: the client can't see this until it's released." : undefined}>
+      {await qaEnabled(access.inspectionId) && (
         <ReportQa ask={askClientReport.bind(null, token)} inspectorName={data.inspection.inspection_inspectors[0]?.company_members?.display_name} />
       )}
-    </main>
+    </InteractiveReport>
   );
 }

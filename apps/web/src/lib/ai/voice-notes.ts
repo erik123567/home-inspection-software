@@ -25,6 +25,7 @@ export async function processVoiceNotes(db: DB, opts: { companyIds?: string[]; n
   let q = db.from("voice_notes")
     .select("*, companies!inner(ai_matching)")
     .eq("companies.ai_matching", true)
+    .is("capture_session_id", null) // clips of a hands-free or rapid-fire session are handled in capture.ts
     .lt("attempts", MAX_ATTEMPTS)
     .or(`status.in.(pending,transcribed),and(status.eq.processing,updated_at.lt.${staleBefore})`)
     .order("created_at")
@@ -121,7 +122,7 @@ async function processOne(db: DB, note: Note, libraries: Map<string, LibraryEntr
   return suggestions.length;
 }
 
-async function loadAudio(db: DB, note: Note) {
+export async function loadAudio(db: DB, note: Note) {
   if (!note.media_id) throw new Error("Voice note has no recording");
   const { data: media } = await db.from("media").select("storage_path, inspection_id").eq("id", note.media_id).maybeSingle();
   if (media && media.inspection_id !== note.inspection_id) throw new Error("Recording belongs to another inspection");
