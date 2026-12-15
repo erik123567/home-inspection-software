@@ -1,3 +1,4 @@
+import { logoUrl } from "@/lib/branding";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BookingWizard } from "./booking-wizard";
@@ -13,7 +14,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
   const { slug } = await params;
   const embed = (await searchParams).embed === "1";
   const db = createAdminClient();
-  const { data: company } = await db.from("companies").select("id, name, phone, email, state_code, timezone, booking_enabled").eq("slug", slug).maybeSingle();
+  const { data: company } = await db.from("companies").select("id, name, phone, email, state_code, timezone, booking_enabled, logo_path").eq("slug", slug).maybeSingle();
   if (!company || !company.booking_enabled) notFound();
   const { data: services } = await db.from("services").select("id, name, description, kind, base_price_cents")
     .eq("company_id", company.id).eq("is_active", true).eq("show_online", true).order("kind").order("sort_order");
@@ -22,6 +23,10 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
     <main className={embed ? "mx-auto max-w-3xl p-2" : "mx-auto max-w-3xl p-4 sm:p-8"}>
       {embed && <EmbedHeight />}
       <header className={embed ? "mb-4" : "mb-6"}>
+        {company.logo_path && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoUrl(company.logo_path)!} alt="" className="mb-3 h-12 max-w-56 object-contain" />
+        )}
         <h1 className="text-2xl font-semibold">{company.name}</h1>
         <p className="text-sm text-slate-500">Book a home inspection online. {company.phone && <>Questions? Call <a className="underline" href={`tel:${company.phone}`}>{company.phone}</a>.</>}</p>
       </header>

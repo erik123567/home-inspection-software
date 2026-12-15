@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
+import { brandColor, logoUrl } from "@/lib/branding";
 
 const SEV: Record<string, { label: string; plural: string; cls: string; dot: string; order: number }> = {
   safety: { label: "Safety", plural: "Safety concerns", cls: "bg-red-600 text-white", dot: "bg-red-600", order: 0 },
@@ -33,6 +34,8 @@ export function InteractiveReport({ data, pdfHref, summaryPdfHref, repairsHref, 
   const photos = media.filter((m) => m.url);
   const cover = photos.find((m) => m.kind === "photo");
   const draftKey = `his-repairs-${i.id}`;
+  const logo = logoUrl(c.logo_path);
+  const brand = brandColor(c.brand_color);
 
   const [filter, setFilter] = useState<string>("all");
   const [view, setView] = useState<"report" | "gallery">("report");
@@ -112,11 +115,14 @@ export function InteractiveReport({ data, pdfHref, summaryPdfHref, repairsHref, 
       <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
         {notice && <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">{notice}</div>}
 
-        <header className="border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+        <header className="border-b border-t-4 border-b-slate-200 bg-white dark:border-b-slate-700 dark:bg-slate-800" style={{ borderTopColor: brand }}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900">{c.name.slice(0, 1)}</span>
-              <span className="font-semibold">{c.name}</span>
+              {logo
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={logo} alt={c.name} className="h-10 max-w-52 rounded object-contain dark:bg-white dark:p-1" />
+                : <><span className="flex h-10 w-10 items-center justify-center rounded-lg text-lg font-bold text-white" style={{ backgroundColor: brand }}>{c.name.slice(0, 1)}</span>
+                  <span className="font-semibold">{c.name}</span></>}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
               {c.address && <span>{c.address}</span>}
@@ -167,7 +173,7 @@ export function InteractiveReport({ data, pdfHref, summaryPdfHref, repairsHref, 
                   )))}
               </dl>
               <div className="mt-6 flex flex-wrap gap-2 text-sm print:hidden">
-                <a href={pdfHref} className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white dark:bg-white dark:text-slate-900">Download PDF</a>
+                <a href={pdfHref} className="rounded-lg px-4 py-2 font-medium text-white" style={{ backgroundColor: brand }}>Download PDF</a>
                 <a href={summaryPdfHref} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Summary PDF</a>
                 {repairsHref && <a href={repairsHref} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Repair request{picks.length ? ` (${picks.length})` : ""}</a>}
                 {reinspect && <a href={reinspect} className="rounded-lg border border-slate-300 px-4 py-2 font-medium dark:border-slate-600">Request reinspection</a>}

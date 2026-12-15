@@ -2,6 +2,8 @@ import { getContext } from "@/lib/session";
 import { Button, Card, Field, Input, LinkButton, PageHeader, Select } from "@/components/ui";
 import { addTimeOff, deleteTimeOff, saveCompany, saveMember } from "./actions";
 import { InviteForm } from "./invite-form";
+import { BrandingForm } from "./branding-form";
+import { brandColor, logoUrl } from "@/lib/branding";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Settings" };
@@ -52,6 +54,12 @@ export default async function SettingsPage() {
               <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="report_qa" defaultChecked={company.report_qa} /> &ldquo;Ask about your report&rdquo;: clients and buyer&apos;s agents can ask questions, answered by AI only from the report</label>
               <div className="sm:col-span-3"><Button>Save</Button></div>
             </form>
+          </Card>
+        )}
+
+        {isOffice && (
+          <Card title="Branding">
+            <BrandingForm logo={logoUrl(company.logo_path)} color={brandColor(company.brand_color)} />
           </Card>
         )}
 

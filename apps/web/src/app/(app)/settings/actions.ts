@@ -108,3 +108,31 @@ export async function inviteMember(_: { error?: string; message?: string }, form
   revalidatePath("/settings");
   return { message: `Invited ${email}. They'll get an email to set a password.` };
 }
+
+const LOGO_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
+
+/** Logo upload and accent color. Returns a message for the form. */
+export async function saveBranding(_prev: { message?: string; error?: string } | undefined, form: FormData) {
+  const { company } = await requireOffice();
+  const admin = createAdminClient();
+  const color = str(form.get("brand_color"));
+  const patch: { brand_color: string | null; logo_path?: string | null } = { brand_color: color && /^#[0-9a-f]{6}$/i.test(color) ? color : null };
+  const file = form.get("logo");
+  const old = company.logo_path;
+  if (form.get("remove_logo") === "on") {
+    patch.logo_path = null;
+  } else if (file instanceof File && file.size > 0) {
+    const ext = LOGO_TYPES[file.type];
+    if (!ext) return { error: "Use a PNG, JPG, WebP or SVG file." };
+    if (file.size > 2 * 1024 * 1024) return { error: "The logo must be under 2 MB." };
+    const path = `${company.id}/logo-${Date.now()}.${ext}`;
+    const { error } = await admin.storage.from("company-assets").upload(path, await file.arrayBuffer(), { contentType: file.type, upsert: false });
+    if (error) return { error: `Upload failed: ${error.message}` };
+    patch.logo_path = path;
+  }
+  const { error } = await admin.from("companies").update(patch).eq("id", company.id);
+  if (error) return { error: error.message };
+  if (patch.logo_path !== undefined && old && old !== patch.logo_path) await admin.storage.from("company-assets").remove([old]);
+  revalidatePath("/", "layout");
+  return { message: "Saved" };
+}

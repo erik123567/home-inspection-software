@@ -1,6 +1,7 @@
 import { AnnotatedPhoto } from "@/components/annotated-photo";
 import type { ReportData } from "@/lib/report-data";
 import { formatAddress, formatCents, formatDateTime, fullName } from "@/lib/format";
+import { brandColor, logoUrl } from "@/lib/branding";
 
 const SEV: Record<string, { label: string; cls: string; order: number }> = {
   safety: { label: "Safety", cls: "bg-red-600 text-white", order: 0 },
@@ -26,8 +27,11 @@ export function ReportView({ data, print, summaryOnly }: { data: ReportData; pri
 
   return (
     <article className={`mx-auto bg-white text-slate-900 ${print ? "max-w-none" : "max-w-4xl shadow-sm sm:my-8 sm:rounded-xl"}`}>
-      <header className="border-b border-slate-200 p-8 [break-after:page]">
-        <p className="text-sm font-medium uppercase tracking-wide text-slate-500">{c.name}</p>
+      <header className="border-b border-t-8 border-b-slate-200 p-8 [break-after:page]" style={{ borderTopColor: brandColor(c.brand_color) }}>
+        {logoUrl(c.logo_path)
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={logoUrl(c.logo_path)!} alt={c.name} className="h-14 max-w-64 object-contain" />
+          : <p className="text-sm font-medium uppercase tracking-wide" style={{ color: brandColor(c.brand_color) }}>{c.name}</p>}
         <h1 className="mt-2 text-3xl font-semibold">{report.title}</h1>
         <p className="mt-1 text-xl">{formatAddress(i.properties)}</p>
         {cover?.url && (
