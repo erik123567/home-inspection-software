@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyBooked } from "@/lib/messaging";
 import { createOrder, loadBusy, priceOrder, type PropertyInput } from "@/lib/orders";
-import { openSlots, zonedToUtc, type Quote } from "@his/shared";
+import { localDate, normalizeCode, openSlots, promoDiscount, promoLabel, promoProblem, zonedToUtc, type Promo, type Quote } from "@his/shared";
 
 // Public, unauthenticated actions for the online booking page. They use the service-role
 // client, so every input is validated here and only the booking company's public data is returned.
@@ -52,6 +52,33 @@ export async function getSlots(slug: string, date: string, durationMinutes: numb
   return slots.map((s) => ({ start: s.start.toISOString() }));
 }
 
+async function findPromo(companyId: string, timeZone: string, code: string): Promise<{ promo: Promo & { code: string } | null; problem: string | null }> {
+  const c = normalizeCode(code);
+  if (!/^[A-Z0-9_-]{2,30}$/.test(c)) return { promo: null, problem: "That code isn't valid." };
+  const { data } = await createAdminClient().from("promo_codes").select("code, kind, value, is_active, expires_on, max_uses, uses")
+    .eq("company_id", companyId).eq("code", c).maybeSingle();
+  const promo = data ? { ...data, kind: data.kind as Promo["kind"] } : null;
+  return { promo, problem: promoProblem(promo, localDate(new Date(), timeZone)) };
+}
+
+/** Checks a promo code against the current quote. */
+export async function checkPromo(slug: string, code: string, subtotalCents: number): Promise<{ error?: string; discountCents?: number; label?: string; code?: string; kind?: Promo["kind"]; value?: number }> {
+  const company = await bookableCompany(slug);
+  if (!company) return { error: "Online booking is not available." };
+  const { promo, problem } = await findPromo(company.id, company.timezone, code);
+  if (problem || !promo) return { error: problem ?? "That code isn't valid." };
+  return { discountCents: promoDiscount(promo, Math.max(0, subtotalCents)), label: promoLabel(promo), code: promo.code, kind: promo.kind, value: promo.value };
+}
+
+/** The agent behind a portal link, to fill in the booking form. Only name and contact details. */
+export async function agentForBooking(slug: string, token: string) {
+  const company = await bookableCompany(slug);
+  if (!company || !/^[a-f0-9]{36}$/.test(token)) return null;
+  const { data } = await createAdminClient().from("contacts").select("first_name, last_name, email, phone")
+    .eq("company_id", company.id).eq("portal_token", token).eq("type", "agent").maybeSingle();
+  return data ? { first_name: data.first_name, last_name: data.last_name, email: data.email ?? "", phone: data.phone ?? "" } : null;
+}
+
 export type BookingRequest = {
   slug: string;
   serviceIds: string[];
@@ -61,6 +88,8 @@ export type BookingRequest = {
   client: { first_name: string; last_name: string; email: string; phone: string };
   agent?: { first_name: string; last_name: string; email: string; phone: string } | null;
   notes?: string;
+  promoCode?: string;
+  agentToken?: string;
   website?: string; // honeypot
 };
 
@@ -95,13 +124,32 @@ export async function submitBooking(req: BookingRequest): Promise<{ error?: stri
   ).find((s) => s.start.getTime() === start.getTime());
   if (!slot) return { error: "That time was just taken. Please pick another." };
 
+  // Price the promo on the server's quote, and count the use atomically.
+  let discountCents = 0;
+  let promoCode: string | null = null;
+  if (req.promoCode?.trim()) {
+    const { promo, problem } = await findPromo(company.id, company.timezone, req.promoCode);
+    if (problem || !promo) return { error: problem ?? "That code isn't valid." };
+    const { data: ok } = await db.rpc("redeem_promo", { p_company: company.id, p_code: promo.code });
+    if (!ok) return { error: "That code has been used up." };
+    discountCents = promoDiscount(promo, q.subtotalCents);
+    promoCode = promo.code;
+  }
+  // A booking from an agent's portal link is tied to that agent's existing contact.
+  let agentId: string | null = null;
+  if (req.agentToken && /^[a-f0-9]{36}$/.test(req.agentToken)) {
+    const { data } = await db.from("contacts").select("id").eq("company_id", company.id).eq("portal_token", req.agentToken).eq("type", "agent").maybeSingle();
+    agentId = data?.id ?? null;
+  }
+
   try {
     const { id, publicToken } = await createOrder(db, {
       companyId: company.id,
       property: { ...p, state_code: (p.state_code || "MD").toUpperCase().slice(0, 2) },
       serviceIds: ids,
       client: { first_name: req.client.first_name.trim(), last_name: req.client.last_name.trim(), email, phone: req.client.phone.trim() || null },
-      buyerAgent: req.agent && (req.agent.first_name || req.agent.email)
+      buyerAgent: agentId ? { id: agentId, first_name: req.agent?.first_name ?? "", last_name: req.agent?.last_name ?? "" }
+        : req.agent && (req.agent.first_name || req.agent.email)
         ? { first_name: req.agent.first_name.trim(), last_name: req.agent.last_name.trim(), email: req.agent.email.trim() || null, phone: req.agent.phone.trim() || null }
         : null,
       start,
@@ -110,7 +158,9 @@ export async function submitBooking(req: BookingRequest): Promise<{ error?: stri
       source: req.bookedBy === "agent" ? "agent" : "online",
       accessNotes: req.notes?.slice(0, 2000) || null,
       actorLabel: req.bookedBy === "agent" ? "Agent (online booking)" : "Client (online booking)",
+      discountCents,
     });
+    if (promoCode) await db.from("inspections").update({ promo_code: promoCode }).eq("id", id);
     after(() => notifyBooked(id));
     return { token: publicToken };
   } catch {

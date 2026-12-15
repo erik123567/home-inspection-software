@@ -5,6 +5,7 @@ import { formatAddress } from "@/lib/format";
 import { aiConfigured } from "@/lib/ai/match";
 import { ReportEditor, type EditorData } from "./report-editor";
 import { SummaryEditor } from "./summary-editor";
+import { Attachments } from "./attachments";
 
 export const metadata = { title: "Report" };
 
@@ -21,20 +22,21 @@ export default async function ReportPage({ params }: PageProps<"/inspections/[id
     redirect(`/inspections/${id}/report`);
   }
 
-  const [sections, items, comments, media, suggestions, voiceNotes] = await Promise.all([
+  const [sections, items, comments, media, suggestions, voiceNotes, attachments] = await Promise.all([
     supabase.from("report_sections").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("report_items").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("item_comments").select("*").eq("report_id", report.id).order("sort_order"),
     supabase.from("media").select("*").eq("inspection_id", id).order("sort_order").order("created_at"),
     supabase.from("ai_suggestions").select("*").eq("inspection_id", id).eq("decision", "pending").order("confidence", { ascending: false }),
     supabase.from("voice_notes").select("*").eq("inspection_id", id).order("created_at"),
+    supabase.from("report_attachments").select("id, name, size_bytes, content_type, storage_path").eq("inspection_id", id).order("created_at"),
   ]);
   const templateItemIds = (items.data ?? []).map((i) => i.template_item_id).filter((x): x is string => !!x);
   const [library, templateItems] = await Promise.all([
     supabase.from("comments_library").select("*").eq("company_id", company.id).or(`template_item_id.is.null,template_item_id.in.(${templateItemIds.join(",") || "00000000-0000-0000-0000-000000000000"})`).order("sort_order"),
     supabase.from("template_items").select("id, info_fields").in("id", templateItemIds.length ? templateItemIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
-  const paths = (media.data ?? []).map((m) => m.storage_path).filter((p): p is string => !!p);
+  const paths = [...(media.data ?? []).map((m) => m.storage_path), ...(attachments.data ?? []).map((a) => a.storage_path)].filter((p): p is string => !!p);
   const { data: signed } = paths.length ? await supabase.storage.from("inspection-media").createSignedUrls(paths, 3600) : { data: [] };
   const urlByPath = Object.fromEntries((signed ?? []).map((s) => [s.path, s.signedUrl]));
 
@@ -62,6 +64,7 @@ export default async function ReportPage({ params }: PageProps<"/inspections/[id
         </div>
       </div>
       <SummaryEditor reportId={report!.id} initial={report!.summary_note ?? ""} aiEnabled={data.aiEnabled} />
+      <Attachments companyId={company.id} inspectionId={id} initial={(attachments.data ?? []).map((a) => ({ ...a, url: urlByPath[a.storage_path] ?? null }))} />
       <ReportEditor data={data} publicToken={insp.public_token} />
     </div>
   );

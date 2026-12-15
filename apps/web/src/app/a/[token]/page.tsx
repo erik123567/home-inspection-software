@@ -64,7 +64,7 @@ export default async function AgentPortal({ params }: PageProps<"/a/[token]">) {
           <h1 className="text-2xl font-semibold">Hi {agent.first_name || fullName(agent)}</h1>
           <p className="text-sm text-slate-600">Your inspections with {c.name}. Keep this link private; it&apos;s yours.</p>
         </div>
-        {c.booking_enabled && <Link href={`/book/${c.slug}`} className="rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white">Book an inspection</Link>}
+        {c.booking_enabled && <Link href={`/book/${c.slug}?agent=${token}`} className="rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white">Book an inspection for a client</Link>}
       </header>
       <section>
         <h2 className="mb-2 font-semibold">Upcoming ({upcoming.length})</h2>

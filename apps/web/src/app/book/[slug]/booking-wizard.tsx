@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatCents, localDate, type Quote } from "@his/shared";
-import { getQuote, getSlots, submitBooking, type BookingRequest } from "./actions";
+import { formatCents, localDate, promoDiscount, type Quote } from "@his/shared";
+import { checkPromo, getQuote, getSlots, submitBooking, type BookingRequest } from "./actions";
 import { Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
 
 type Svc = { id: string; name: string; description: string | null; kind: string; base_price_cents: number };
@@ -14,7 +14,11 @@ function addDays(date: string, n: number) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export function BookingWizard({ slug, services, defaultState, timeZone }: { slug: string; services: Svc[]; defaultState: string; timeZone: string }) {
+export function BookingWizard({ slug, services, defaultState, timeZone, initialAgent, agentToken, initialPromo }: {
+  slug: string; services: Svc[]; defaultState: string; timeZone: string;
+  /** Set when an agent opens booking from their portal link. */
+  initialAgent?: Person | null; agentToken?: string; initialPromo?: string;
+}) {
   const router = useRouter();
   const main = services.filter((s) => s.kind === "service");
   const addOns = services.filter((s) => s.kind === "add_on");
@@ -26,9 +30,13 @@ export function BookingWizard({ slug, services, defaultState, timeZone }: { slug
   const [date, setDate] = useState(() => addDays(localDate(new Date(), timeZone), 1));
   const [slotResult, setSlotResult] = useState<{ key: string; slots: { start: string }[] } | null>(null);
   const [start, setStart] = useState("");
-  const [bookedBy, setBookedBy] = useState<"client" | "agent">("client");
+  const [bookedBy, setBookedBy] = useState<"client" | "agent">(initialAgent ? "agent" : "client");
   const [client, setClient] = useState<Person>(emptyPerson);
-  const [agent, setAgent] = useState<Person>(emptyPerson);
+  const [agent, setAgent] = useState<Person>(initialAgent ?? emptyPerson);
+  const [promoInput, setPromoInput] = useState(initialPromo ?? "");
+  const [promo, setPromo] = useState<{ code: string; label: string } | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoPending, startPromo] = useTransition();
   const [notes, setNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +72,7 @@ export function BookingWizard({ slug, services, defaultState, timeZone }: { slug
     setError(null);
     const req: BookingRequest = {
       slug, serviceIds, start, bookedBy, client, agent: bookedBy === "agent" || agent.first_name ? agent : null, notes, website: honeypot,
+      promoCode: promo?.code, agentToken,
       property: { street: property.street, unit: property.unit || null, city: property.city, state_code: property.state_code, postal_code: property.postal_code, ...facts },
     };
     startTransition(async () => {
@@ -72,6 +81,17 @@ export function BookingWizard({ slug, services, defaultState, timeZone }: { slug
       router.push(`/r/${res.token}?booked=1`);
     });
   };
+
+  // The discount is recomputed from the live quote, so changing services keeps it right.
+  const [promoDetail, setPromoDetail] = useState<{ kind: "percent" | "amount"; value: number } | null>(null);
+  const discount = promo && quote && promoDetail ? promoDiscount(promoDetail, quote.subtotalCents) : 0;
+  const applyPromo = () => startPromo(async () => {
+    setPromoError(null);
+    const res = await checkPromo(slug, promoInput, quote?.subtotalCents ?? 0);
+    if (res.error || !res.code) { setPromo(null); setPromoDetail(null); setPromoError(res.error ?? "That code isn't valid."); return; }
+    setPromo({ code: res.code, label: res.label ?? "" });
+    setPromoDetail({ kind: res.kind ?? "amount", value: res.value ?? 0 });
+  });
 
   const today = localDate(new Date(), timeZone);
   const days = Array.from({ length: 14 }, (_, k) => addDays(today, k + 1));
@@ -193,7 +213,13 @@ export function BookingWizard({ slug, services, defaultState, timeZone }: { slug
               {quote.lines.map((l) => (
                 <div key={l.serviceId} className="flex justify-between"><span>{l.name}</span><span className="tabular-nums">{formatCents(l.priceCents)}</span></div>
               ))}
-              <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold"><span>Total</span><span className="tabular-nums">{formatCents(quote.subtotalCents)}</span></div>
+              {promo && discount > 0 && <div className="flex justify-between text-emerald-700"><span>{promo.code} ({promo.label})</span><span className="tabular-nums">−{formatCents(discount)}</span></div>}
+              <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold"><span>Total</span><span className="tabular-nums">{formatCents(quote.subtotalCents - discount)}</span></div>
+              <div className="flex gap-2 pt-2">
+                <Input aria-label="Promo code" placeholder="Promo code" value={promoInput} onChange={(e) => setPromoInput(e.target.value)} className="py-1.5 text-sm uppercase" />
+                <Button type="button" variant="secondary" disabled={!promoInput.trim() || promoPending} onClick={applyPromo}>{promoPending ? "…" : "Apply"}</Button>
+              </div>
+              {promoError && <p className="text-rose-700">{promoError}</p>}
               {start && <p className="pt-2 text-slate-600">{fmtDay(date)} at {fmtTime(start)}</p>}
             </div>
           ) : <p className="text-sm text-slate-500">Choose a service to see your price.</p>}

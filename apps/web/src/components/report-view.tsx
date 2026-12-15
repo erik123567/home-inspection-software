@@ -72,6 +72,13 @@ export function ReportView({ data, print, summaryOnly }: { data: ReportData; pri
           </ol>
         )}
         </>}
+        {data.attachments.length > 0 && (
+          <div className="mt-6 text-sm [break-inside:avoid]">
+            <h3 className="mb-1 font-semibold">Attachments</h3>
+            <p className="text-slate-500">These files come with this report. Open them from the online report.</p>
+            <ul className="mt-1 list-disc pl-5">{data.attachments.map((a) => <li key={a.id}>{a.name}</li>)}</ul>
+          </div>
+        )}
       </section>
 
       {!summaryOnly && sections.map((sec) => (

@@ -433,14 +433,14 @@ isOneToOne: false
                   ]
                 },"inspections": {
                   Row: {
-                    "access_notes": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"company_id": string,"created_at": string,"created_by": string | null,"discount_cents": number,"id": string,"internal_notes": string | null,"number": number,"property_id": string,"public_token": string,"published_at": string | null,"reinspection_of": string | null,"scheduled_end": string | null,"scheduled_start": string | null,"source": Database["public"]['Enums']["booking_source"],"status": Database["public"]['Enums']["inspection_status"],"subtotal_cents": number,"total_cents": number | null,"updated_at": string
+                    "access_notes": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"company_id": string,"created_at": string,"created_by": string | null,"discount_cents": number,"id": string,"internal_notes": string | null,"number": number,"promo_code": string | null,"property_id": string,"public_token": string,"published_at": string | null,"reinspection_of": string | null,"scheduled_end": string | null,"scheduled_start": string | null,"source": Database["public"]['Enums']["booking_source"],"status": Database["public"]['Enums']["inspection_status"],"subtotal_cents": number,"total_cents": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id": string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
+                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id": string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"promo_code"?: string | null,"property_id": string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
                   }
                   Update: {
-                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"property_id"?: string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
+                    "access_notes"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"discount_cents"?: number,"id"?: string,"internal_notes"?: string | null,"number"?: number,"promo_code"?: string | null,"property_id"?: string,"public_token"?: string,"published_at"?: string | null,"reinspection_of"?: string | null,"scheduled_end"?: string | null,"scheduled_start"?: string | null,"source"?: Database["public"]['Enums']["booking_source"],"status"?: Database["public"]['Enums']["inspection_status"],"subtotal_cents"?: number,"total_cents"?: never,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -701,6 +701,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"promo_codes": {
+                  Row: {
+                    "code": string,"company_id": string,"created_at": string,"expires_on": string | null,"id": string,"is_active": boolean,"kind": string,"max_uses": number | null,"updated_at": string,"uses": number,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"company_id": string,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"is_active"?: boolean,"kind": string,"max_uses"?: number | null,"updated_at"?: string,"uses"?: number,"value": number
+                  }
+                  Update: {
+                    "code"?: string,"company_id"?: string,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"is_active"?: boolean,"kind"?: string,"max_uses"?: number | null,"updated_at"?: string,"uses"?: number,"value"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "promo_codes_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"properties": {
                   Row: {
                     "bathrooms": number | null,"bedrooms": number | null,"city": string,"company_id": string,"county": string | null,"created_at": string,"foundation": Database["public"]['Enums']["foundation_type"] | null,"id": string,"latitude": number | null,"longitude": number | null,"mls_number": string | null,"notes": string | null,"occupied": boolean | null,"postal_code": string,"square_feet": number | null,"state_code": string,"street": string,"unit": string | null,"updated_at": string,"year_built": number | null
@@ -743,6 +763,32 @@ isOneToOne: false
       foreignKeyName: "repair_requests_inspection_id_fkey"
       columns: ["inspection_id"]
 isOneToOne: true
+      referencedRelation: "inspections"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"report_attachments": {
+                  Row: {
+                    "company_id": string,"content_type": string | null,"created_at": string,"created_by": string | null,"id": string,"inspection_id": string,"name": string,"size_bytes": number | null,"storage_path": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"content_type"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"inspection_id": string,"name": string,"size_bytes"?: number | null,"storage_path": string
+                  }
+                  Update: {
+                    "company_id"?: string,"content_type"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"inspection_id"?: string,"name"?: string,"size_bytes"?: number | null,"storage_path"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "report_attachments_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "report_attachments_inspection_id_fkey"
+      columns: ["inspection_id"]
+isOneToOne: false
       referencedRelation: "inspections"
       referencedColumns: ["id"]
     }
@@ -1124,6 +1170,9 @@ isOneToOne: false
                            },
 "publish_report":
 { Args: { "p_report_id": string }; Returns: number
+                           },
+"redeem_promo":
+{ Args: { "p_code": string,"p_company": string }; Returns: boolean
                            },
 "report_company":
 { Args: { "rid": string }; Returns: string

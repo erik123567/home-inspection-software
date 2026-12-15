@@ -1,7 +1,8 @@
 import { requireOffice } from "@/lib/session";
 import { Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { formatCents } from "@/lib/format";
-import { archiveService, deleteRule, saveRule, saveService } from "./actions";
+import { archiveService, deleteRule, savePromo, saveRule, saveService, togglePromo } from "./actions";
+import { promoLabel } from "@his/shared";
 import { RuleForm } from "./rule-form";
 
 export const metadata = { title: "Services & pricing" };
@@ -11,10 +12,11 @@ const OP_LABEL: Record<string, string> = { gt: ">", gte: "≥", lt: "<", lte: "�
 
 export default async function ServicesPage() {
   const { supabase } = await requireOffice();
-  const [{ data: services }, { data: rules }, { data: templates }] = await Promise.all([
+  const [{ data: services }, { data: rules }, { data: templates }, { data: promos }] = await Promise.all([
     supabase.from("services").select("*").eq("is_active", true).order("kind").order("sort_order"),
     supabase.from("pricing_rules").select("*, services(name)").order("sort_order"),
     supabase.from("templates").select("id, name").eq("is_active", true),
+    supabase.from("promo_codes").select("*").order("created_at", { ascending: false }),
   ]);
 
   return (
@@ -73,6 +75,34 @@ export default async function ServicesPage() {
             ))}
           </ul>
           <RuleForm action={saveRule} services={(services ?? []).map((s) => ({ id: s.id, name: s.name }))} />
+        </Card>
+
+        <Card title="Promo codes">
+          <p className="mb-3 text-sm text-slate-600">Clients and agents enter these on the online booking page. You can also share a link that fills one in: <code className="rounded bg-slate-100 px-1">/book/your-company?code=SPRING25</code>.</p>
+          {(promos ?? []).length > 0 && (
+            <ul className="mb-4 divide-y divide-slate-100 text-sm">
+              {(promos ?? []).map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className={p.is_active ? "" : "text-slate-400 line-through"}>
+                    <strong className="font-mono">{p.code}</strong> · {promoLabel({ kind: p.kind as "percent" | "amount", value: p.value })}
+                    {" · "}used {p.uses}{p.max_uses ? ` of ${p.max_uses}` : ""}{p.expires_on ? ` · until ${p.expires_on}` : ""}
+                  </span>
+                  <form action={togglePromo}>
+                    <input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value={p.is_active ? "0" : "1"} />
+                    <Button variant="ghost">{p.is_active ? "Turn off" : "Turn on"}</Button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form action={savePromo} className="grid items-end gap-3 text-sm sm:grid-cols-6">
+            <Field label="Code" className="sm:col-span-2"><Input name="code" required placeholder="SPRING25" className="uppercase" /></Field>
+            <Field label="Type"><Select name="kind"><option value="percent">% off</option><option value="amount">$ off</option></Select></Field>
+            <Field label="Amount"><Input name="value" type="number" min="1" step="any" required /></Field>
+            <Field label="Ends (optional)"><Input name="expires_on" type="date" /></Field>
+            <Field label="Max uses (optional)"><Input name="max_uses" type="number" min="1" /></Field>
+            <div className="sm:col-span-6"><Button variant="secondary">Add code</Button></div>
+          </form>
         </Card>
       </div>
     </>

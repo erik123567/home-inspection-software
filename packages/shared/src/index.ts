@@ -8,3 +8,4 @@ export * from "./ics";
 export * from "./annotations";
 export * from "./business";
 export * from "./reinspection";
+export * from "./promo";

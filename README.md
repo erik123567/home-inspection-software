@@ -148,6 +148,16 @@ card that adds it to the repair request. "Summary PDF" prints just the cover and
 - **Phone photo markup.** Tap a photo to draw arrows, circles and labels and add a caption. It
   uses the same format as the web editor, so the markup shows on the report and PDF.
 
+## Attachments, promo codes, agent booking
+
+- **Report attachments.** The report editor takes files (radon results, sewer scope video, WDI
+  form). Clients and agents download them from the web report; the PDF lists them.
+- **Promo codes.** Services & pricing → Promo codes: percent or dollar off, optional end date and
+  use limit. Entered on the booking page, or prefilled with `/book/<company>?code=SPRING25`.
+  The discount is priced on the server and goes on the invoice.
+- **Agents book from their portal.** "Book an inspection for a client" opens booking with the
+  agent filled in and tied to their existing contact; the job is marked as agent-booked.
+
 ## Accounts needed to go live
 
 Step-by-step setup: [docs/go-live.md](docs/go-live.md).
