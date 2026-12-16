@@ -5,15 +5,19 @@ import { ContactForm } from "@/components/contact-form";
 import { InspectionRow, type InspectionListItem } from "@/components/inspections/inspection-row";
 import { INSPECTION_LIST_SELECT } from "@/lib/queries";
 import { formatCents, fullName } from "@/lib/format";
+import { MessageComposer, type Template } from "@/components/message-composer";
+import { MessageThread } from "@/components/message-thread";
 
 export default async function ContactPage({ params }: PageProps<"/contacts/[id]">) {
   const { id } = await params;
   const { supabase, company, isOffice } = await getContext();
   const { data: contact } = await supabase.from("contacts").select("*").eq("id", id).maybeSingle();
   if (!contact) notFound();
-  const [{ data: agencies }, { data: links }] = await Promise.all([
+  const [{ data: agencies }, { data: links }, { data: messages }, { data: templates }] = await Promise.all([
     supabase.from("agencies").select("id, name").order("name"),
     supabase.from("inspection_contacts").select("role, inspections(" + INSPECTION_LIST_SELECT + ")").eq("contact_id", id),
+    isOffice ? supabase.from("messages").select("id, direction, channel, to_address, from_address, subject, body, status, send_at, sent_at, created_at, error, automation_id").eq("contact_id", id).order("created_at", { ascending: true }).limit(200) : Promise.resolve({ data: [] }),
+    isOffice ? supabase.from("message_templates").select("id, name, channel, subject, body").order("name") : Promise.resolve({ data: [] }),
   ]);
   const inspections = ((links ?? []) as unknown as { inspections: InspectionListItem | null }[])
     .map((l) => l.inspections).filter((i): i is InspectionListItem => !!i)
@@ -45,6 +49,15 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             ? <div className="-m-4 divide-y divide-slate-100">{inspections.map((i) => <InspectionRow key={i.id} i={i} timeZone={company.timezone} />)}</div>
             : <Empty>No inspections yet.</Empty>}
         </Card>
+        {isOffice && (
+          <Card title="Messages" className="lg:col-span-2">
+            <div className="flex max-h-96 flex-col-reverse overflow-y-auto"><MessageThread messages={messages ?? []} tz={company.timezone} /></div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <MessageComposer templates={(templates ?? []) as Template[]} inspectionId={inspections.find((x) => x.status !== "cancelled")?.id ?? null}
+                recipients={[{ key: contact.id, label: fullName(contact), contactId: contact.id, email: contact.email, phone: contact.phone, smsOptIn: contact.sms_opt_in }]} />
+            </div>
+          </Card>
+        )}
       </div>
     </>
   );

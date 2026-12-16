@@ -47,6 +47,9 @@ export default async function SettingsPage() {
               <Field label="Buffer between jobs (minutes)"><Input name="default_buffer_minutes" defaultValue={company.default_buffer_minutes} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_signed_agreement" defaultChecked={company.require_signed_agreement} /> Hold report until agreement is signed</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="require_payment" defaultChecked={company.require_payment} /> Hold report until paid</label>
+              <Field label="Service area for online booking" hint="ZIP codes, or a prefix like 212* for every ZIP starting with 212. Leave empty to take bookings anywhere." className="sm:col-span-3">
+                <Input name="service_zips" defaultValue={(company.service_zips ?? []).join(", ")} placeholder="21204, 21286, 212*" />
+              </Field>
               <Field label="Review link" hint="Your Google review link (or Yelp, Facebook). Used by the review request message." className="sm:col-span-3">
                 <Input name="review_url" type="url" defaultValue={company.review_url ?? ""} placeholder="https://g.page/r/…/review" />
               </Field>

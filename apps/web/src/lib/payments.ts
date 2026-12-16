@@ -88,3 +88,12 @@ export async function confirmCheckoutSession(sessionId: string, token: string) {
 export async function verifyWebhook(body: string, signature: string) {
   return stripe().webhooks.constructEventAsync(body, signature, process.env.STRIPE_WEBHOOK_SECRET ?? "");
 }
+
+/** Refunds part or all of a card payment through Stripe (on the company's connected account). */
+export async function refundStripePayment(paymentIntentId: string, amountCents: number, stripeAccount: string | null) {
+  const refund = await stripe().refunds.create(
+    { payment_intent: paymentIntentId, amount: amountCents, reason: "requested_by_customer" },
+    stripeAccount ? { stripeAccount } : undefined,
+  );
+  return refund.id;
+}

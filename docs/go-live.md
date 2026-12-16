@@ -106,7 +106,7 @@ You'll end up with:
   For either one, also set:
   - `EMAIL_FROM`, for example `Your Company <office@yourcompany.com>`;
   - `EMAIL_REPLY_TO`, the inbox where client replies should go.
-- **Text messages** (Twilio): buy a local number and set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`. US carriers require A2P 10DLC registration before business texts are delivered, which can take a few days. Start it early.
+- **Text messages** (Twilio): buy a local number and set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`. US carriers require A2P 10DLC registration before business texts are delivered, which can take a few days. Start it early. So clients can text back, open the number in the Twilio console and set **A message comes in** to Webhook, `https://<your site>/api/public/twilio/sms`, HTTP POST. Replies land in the Inbox; a client who texts STOP is opted out of texts. Optionally set `EMAIL_REPLY_TO` to the address that should get email replies (it defaults to the company email in Settings).
 - Redeploy, then check the wording of each automated message under **Settings → Automated messages**. Messages queued before the keys were added are not sent late. Anything older than a day is dropped.
 
 ## 6. AI comment suggestions (optional)

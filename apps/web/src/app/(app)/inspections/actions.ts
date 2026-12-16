@@ -228,3 +228,93 @@ export async function createReinspection(form: FormData) {
   revalidatePath("/dashboard");
   redirect(`/inspections/${res.id}`);
 }
+
+// ---------------------------------------------------------------------------
+// Invoice lines and refunds. Totals follow the lines (database trigger).
+// ---------------------------------------------------------------------------
+
+async function invoiceOfThisCompany(invoiceId: string) {
+  const { supabase, company, userId } = await requireOffice();
+  const { data: inv } = await supabase.from("invoices").select("id, inspection_id, status").eq("id", invoiceId).maybeSingle();
+  return { supabase, company, userId, inv };
+}
+
+export async function saveInvoiceLine(form: FormData) {
+  const { supabase, company, userId, inv } = await invoiceOfThisCompany(String(form.get("invoice_id")));
+  if (!inv || inv.status === "void") return;
+  const id = str(form.get("line_id"));
+  const description = String(form.get("description") ?? "").trim().slice(0, 200);
+  const raw = String(form.get("amount") ?? "").replace(/[$,\s]/g, "");
+  const cents = Math.round(Number(raw) * 100);
+  if (!description || !Number.isFinite(cents)) return;
+  if (id) {
+    await supabase.from("invoice_lines").update({ description, unit_price_cents: cents, quantity: 1 }).eq("id", id).eq("invoice_id", inv.id);
+  } else {
+    const { count } = await supabase.from("invoice_lines").select("id", { count: "exact", head: true }).eq("invoice_id", inv.id);
+    await supabase.from("invoice_lines").insert({ company_id: company.id, invoice_id: inv.id, description, unit_price_cents: cents, sort_order: count ?? 0 });
+  }
+  await supabase.from("events").insert({ company_id: company.id, inspection_id: inv.inspection_id, actor_user_id: userId, type: "invoice.changed", data: { description, amount_cents: cents } });
+  if (inv.inspection_id) revalidatePath(`/inspections/${inv.inspection_id}`);
+}
+
+export async function deleteInvoiceLine(form: FormData) {
+  const { supabase, inv } = await invoiceOfThisCompany(String(form.get("invoice_id")));
+  if (!inv) return;
+  await supabase.from("invoice_lines").delete().eq("id", String(form.get("line_id"))).eq("invoice_id", inv.id);
+  if (inv.inspection_id) revalidatePath(`/inspections/${inv.inspection_id}`);
+}
+
+/** Refunds a payment: through Stripe for card payments made online, otherwise just recorded. */
+export async function refundPayment(_prev: { error?: string } | undefined, form: FormData): Promise<{ error?: string; ok?: boolean }> {
+  const { supabase, company, userId } = await requireOffice();
+  const paymentId = String(form.get("payment_id"));
+  const { data: p } = await supabase.from("payments").select("id, invoice_id, amount_cents, method, stripe_payment_intent_id, invoices(inspection_id)").eq("id", paymentId).maybeSingle();
+  if (!p || p.amount_cents <= 0) return { error: "Payment not found." };
+  const { data: prior } = await supabase.from("payments").select("amount_cents").eq("refund_of", p.id);
+  const left = p.amount_cents + (prior ?? []).reduce((s, r) => s + r.amount_cents, 0);
+  const amount = centsFromDollars(form.get("amount"));
+  if (amount <= 0 || amount > left) return { error: `You can refund up to ${(left / 100).toFixed(2)}.` };
+  let refundId: string | null = null;
+  if (p.stripe_payment_intent_id) {
+    const { stripeConfigured, refundStripePayment } = await import("@/lib/payments");
+    if (!stripeConfigured()) return { error: "Stripe isn't set up, so this card payment can't be refunded from here." };
+    try {
+      refundId = await refundStripePayment(p.stripe_payment_intent_id, amount, company.stripe_account_id);
+    } catch (e) {
+      return { error: e instanceof Error ? `Stripe: ${e.message}` : "Stripe refused the refund." };
+    }
+  }
+  const { error } = await supabase.from("payments").insert({
+    company_id: company.id, invoice_id: p.invoice_id, amount_cents: -amount, method: p.method, refund_of: p.id,
+    stripe_refund_id: refundId, notes: str(form.get("notes")),
+  });
+  if (error) return { error: error.message };
+  const inspectionId = p.invoices?.inspection_id;
+  await supabase.from("events").insert({ company_id: company.id, inspection_id: inspectionId ?? null, actor_user_id: userId, type: "payment.refunded", data: { amount_cents: amount, stripe: !!refundId } });
+  if (inspectionId) revalidatePath(`/inspections/${inspectionId}`);
+  return { ok: true };
+}
+
+/** Emails or texts the client a link to pay the balance online. */
+export async function sendPaymentLink(form: FormData) {
+  const { supabase, company, userId } = await requireOffice();
+  const inspectionId = String(form.get("inspection_id"));
+  const channel = form.get("channel") === "sms" ? "sms" : "email";
+  const { data: i } = await supabase.from("inspections")
+    .select("id, inspection_contacts(role, contacts(id, email, phone, sms_opt_in)), invoices(total_cents, amount_paid_cents)").eq("id", inspectionId).maybeSingle();
+  const client = i?.inspection_contacts.find((c) => c.role === "client")?.contacts;
+  const inv = i?.invoices[0];
+  const to = channel === "sms" ? (client?.sms_opt_in ? client.phone : null) : client?.email;
+  if (!i || !inv || !client || !to) return;
+  const due = "$" + ((inv.total_cents - inv.amount_paid_cents) / 100).toFixed(2);
+  const { sendManual } = await import("@/lib/messaging");
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  await sendManual(createAdminClient(), {
+    companyId: company.id, inspectionId, contactId: client.id, channel, to, sentBy: userId,
+    subject: "Your inspection balance: {{property_address}}",
+    body: channel === "sms"
+      ? `Hi {{client_first_name}}, your balance of ${due} for the inspection at {{property_address}} can be paid here: {{client_portal_link}}`
+      : `Hi {{client_first_name}},\n\nYour balance of ${due} for the inspection at {{property_address}} can be paid online here:\n{{client_portal_link}}\n\nThank you,\n{{company_name}}`,
+  });
+  revalidatePath(`/inspections/${inspectionId}`);
+}

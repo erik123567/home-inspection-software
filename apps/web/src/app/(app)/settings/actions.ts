@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { getContext, requireOffice } from "@/lib/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { int, str } from "@/lib/format";
-import { zonedToUtc } from "@his/shared";
+import { parseServiceZips, zonedToUtc } from "@his/shared";
 
 export async function saveCompany(form: FormData) {
   const { supabase, company } = await requireOffice();
@@ -21,6 +21,7 @@ export async function saveCompany(form: FormData) {
     require_payment: form.get("require_payment") === "on",
     ai_matching: form.get("ai_matching") === "on",
     report_qa: form.get("report_qa") === "on",
+    service_zips: parseServiceZips(String(form.get("service_zips") ?? "")),
     review_url: (() => { const u = str(form.get("review_url")); return u && /^https:\/\/\S+$/.test(u) ? u : null; })(),
   }).eq("id", company.id);
   revalidatePath("/", "layout");
