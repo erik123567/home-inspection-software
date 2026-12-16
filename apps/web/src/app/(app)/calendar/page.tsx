@@ -4,6 +4,7 @@ import { LinkButton, PageHeader } from "@/components/ui";
 import { formatAddress, formatTime, fullName } from "@/lib/format";
 import { localDate, weekdayOf, zonedToUtc } from "@his/shared";
 import { RescheduleBoard } from "./reschedule-board";
+import { MonthView } from "./month-view";
 
 export const metadata = { title: "Calendar" };
 
@@ -23,8 +24,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const anchor = typeof sp.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : localDate(new Date(), tz);
   const monday = addDays(anchor, -((weekdayOf(anchor) + 6) % 7));
   const days = Array.from({ length: 7 }, (_, k) => addDays(monday, k));
-  const from = zonedToUtc(days[0]!, "00:00", tz);
-  const to = zonedToUtc(addDays(monday, 7), "00:00", tz);
+  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : null;
+  // Month view covers the six-week grid around the month.
+  const gridStart = month ? addDays(`${month}-01`, -((weekdayOf(`${month}-01`) + 6) % 7)) : days[0]!;
+  const from = zonedToUtc(gridStart, "00:00", tz);
+  const to = zonedToUtc(month ? addDays(gridStart, 42) : addDays(monday, 7), "00:00", tz);
   const memberFilter = typeof sp.member === "string" ? sp.member : "";
 
   const [{ data: jobs }, { data: members }, { data: off }] = await Promise.all([
@@ -36,6 +40,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     supabase.from("company_members").select("id, display_name, color").eq("is_active", true).neq("role", "office").order("display_name"),
     supabase.from("time_off").select("member_id, starts_at, ends_at, reason").lt("starts_at", to.toISOString()).gt("ends_at", from.toISOString()),
   ]);
+  const { data: unscheduled } = await supabase.from("inspections").select("id, number, status, properties(street, unit, city, state_code, postal_code)")
+    .is("scheduled_start", null).in("status", ["requested", "confirmed"]).order("created_at", { ascending: false }).limit(20);
 
   const visible = (jobs ?? []).filter((j) => !memberFilter || j.inspection_inspectors.some((a) => a.member_id === memberFilter));
   const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, k) => START_HOUR + k);
@@ -47,6 +53,32 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   };
   const title = `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(days[0]! + "T00:00:00Z"))} – ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(days[6]! + "T00:00:00Z"))}`;
   const q = (week: string, member = memberFilter) => `/calendar?week=${week}${member ? `&member=${member}` : ""}`;
+  const mq = (m: string, member = memberFilter) => `/calendar?month=${m}${member ? `&member=${member}` : ""}`;
+  const shiftMonth = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number) as [number, number]; const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  const needsTime = (unscheduled ?? []).length > 0 && (
+    <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+      <p className="font-medium text-amber-900">Needs a time ({unscheduled!.length})</p>
+      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        {unscheduled!.map((u) => <li key={u.id}><Link className="underline" href={`/inspections/${u.id}`}>#{u.number} {formatAddress(u.properties).split(",")[0]}</Link></li>)}
+      </ul>
+    </div>
+  );
+
+  if (month) {
+    const label = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
+    return (
+      <>
+        <PageHeader title="Calendar" subtitle={label} actions={<>
+          <LinkButton variant="secondary" href={q(`${month}-01`)}>Week</LinkButton>
+          <LinkButton variant="secondary" href={mq(shiftMonth(month, -1))}>←</LinkButton>
+          <LinkButton variant="secondary" href={mq(today.slice(0, 7))}>This month</LinkButton>
+          <LinkButton variant="secondary" href={mq(shiftMonth(month, 1))}>→</LinkButton>
+        </>} />
+        {needsTime}
+        <MonthView month={month} jobs={visible} tz={tz} weekHref={(d) => q(d)} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -54,6 +86,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         title="Calendar"
         subtitle={title}
         actions={<>
+          <LinkButton variant="secondary" href={mq(anchor.slice(0, 7))}>Month</LinkButton>
           <LinkButton variant="secondary" href={q(addDays(monday, -7))}>←</LinkButton>
           <LinkButton variant="secondary" href={q(today)}>This week</LinkButton>
           <LinkButton variant="secondary" href={q(addDays(monday, 7))}>→</LinkButton>
@@ -67,6 +100,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           </Link>
         ))}
       </div>
+      {needsTime}
       <RescheduleBoard hourPx={HOUR_PX} memberId={memberFilter || undefined}>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <div className="grid min-w-[56rem]" style={{ gridTemplateColumns: "3.5rem repeat(7, 1fr)" }}>

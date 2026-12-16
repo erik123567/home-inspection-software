@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     return [
       j.number, j.scheduled_start ? new Date(j.scheduled_start).toLocaleString("en-US", { timeZone: company.timezone }) : "", j.status,
       formatAddress(j.properties), j.inspection_services.map((s) => s.name).join("; "),
-      ((j.total_cents ?? 0) / 100).toFixed(2), (j.invoices.reduce((s, i) => s + i.amount_paid_cents, 0) / 100).toFixed(2),
+      ((j.total_cents ?? 0) / 100).toFixed(2), (j.invoices.reduce((s, i) => s + i.amount_paid_cents - i.refunded_cents, 0) / 100).toFixed(2),
       fullName(client), agents.map((a) => fullName(a)).join("; "), agents.map((a) => a?.agencies?.name ?? "").filter(Boolean).join("; "),
       j.inspection_inspectors.map((i) => i.company_members?.display_name).join("; "), j.source,
     ].map(cell).join(",");

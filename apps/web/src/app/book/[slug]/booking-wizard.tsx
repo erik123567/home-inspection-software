@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatCents, localDate, promoDiscount, type Quote } from "@his/shared";
-import { checkPromo, getQuote, getSlots, submitBooking, type BookingRequest } from "./actions";
+import { checkPromo, checkServiceArea, getQuote, getSlots, submitBooking, type BookingRequest } from "./actions";
 import { Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
 
 type Svc = { id: string; name: string; description: string | null; kind: string; base_price_cents: number };
@@ -67,7 +67,16 @@ export function BookingWizard({ slug, services, defaultState, timeZone, initialA
   const fmtDay = (d: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(new Date(d + "T00:00:00Z"));
   const set = <K extends keyof typeof property>(k: K) => (e: { target: { value: string } }) => setProperty({ ...property, [k]: e.target.value });
 
-  const step1Valid = serviceId && property.street && property.city && property.postal_code;
+  const [areaError, setAreaError] = useState<string | null>(null);
+  useEffect(() => {
+    const zip = property.postal_code.trim();
+    if (zip.length < 5) return;
+    let live = true;
+    checkServiceArea(slug, zip).then((e) => live && setAreaError(e));
+    return () => { live = false; };
+  }, [slug, property.postal_code]);
+  const outside = property.postal_code.trim().length >= 5 ? areaError : null;
+  const step1Valid = serviceId && property.street && property.city && property.postal_code && !outside;
   const submit = () => {
     setError(null);
     const req: BookingRequest = {
@@ -148,6 +157,7 @@ export function BookingWizard({ slug, services, defaultState, timeZone, initialA
                 </>
               )}
             </Card>
+            {outside && <p className="mb-3 text-sm text-rose-700" role="alert">{outside}</p>}
             <Button disabled={!step1Valid} onClick={() => setStep(2)}>Choose a time</Button>
           </>
         )}

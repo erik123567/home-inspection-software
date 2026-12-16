@@ -3,17 +3,17 @@ import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyBooked } from "@/lib/messaging";
 import { createOrder, loadBusy, priceOrder, type PropertyInput } from "@/lib/orders";
-import { localDate, normalizeCode, openSlots, promoDiscount, promoLabel, promoProblem, zonedToUtc, type Promo, type Quote } from "@his/shared";
+import { inServiceArea, localDate, normalizeCode, openSlots, promoDiscount, promoLabel, promoProblem, zonedToUtc, type Promo, type Quote } from "@his/shared";
 
 // Public, unauthenticated actions for the online booking page. They use the service-role
 // client, so every input is validated here and only the booking company's public data is returned.
 
-type PublicCompany = { id: string; timezone: string; booking_lead_hours: number; booking_slot_minutes: number; default_buffer_minutes: number; name: string };
+type PublicCompany = { id: string; service_zips: string[]; phone: string | null; timezone: string; booking_lead_hours: number; booking_slot_minutes: number; default_buffer_minutes: number; name: string };
 
 async function bookableCompany(slug: string): Promise<PublicCompany | null> {
   const db = createAdminClient();
   const { data } = await db.from("companies")
-    .select("id, name, timezone, booking_enabled, booking_lead_hours, booking_slot_minutes, default_buffer_minutes")
+    .select("id, name, phone, service_zips, timezone, booking_enabled, booking_lead_hours, booking_slot_minutes, default_buffer_minutes")
     .eq("slug", slug).maybeSingle();
   return data && data.booking_enabled ? data : null;
 }
@@ -23,6 +23,16 @@ async function onlineServiceIds(companyId: string, ids: string[]) {
   const { data } = await db.from("services").select("id").eq("company_id", companyId).eq("is_active", true).eq("show_online", true).in("id", ids.slice(0, 20));
   const ok = new Set((data ?? []).map((s) => s.id));
   return ids.filter((id) => ok.has(id));
+}
+
+const outsideArea = (c: { phone: string | null }) =>
+  `We don't book that ZIP code online.${c.phone ? ` Please call ${c.phone} and we'll see if we can help.` : ""}`;
+
+/** Whether online booking covers this ZIP code (checked again when booking). */
+export async function checkServiceArea(slug: string, zip: string): Promise<string | null> {
+  const company = await bookableCompany(slug);
+  if (!company) return null;
+  return /^\d{5}/.test(zip.trim()) && !inServiceArea(company.service_zips, zip) ? outsideArea(company) : null;
 }
 
 export type PublicProperty = Pick<PropertyInput, "square_feet" | "year_built" | "foundation">;
@@ -101,6 +111,7 @@ export async function submitBooking(req: BookingRequest): Promise<{ error?: stri
   if (!ids.length) return { error: "Choose a service." };
   const p = req.property;
   if (!p.street?.trim() || !p.city?.trim() || !p.postal_code?.trim()) return { error: "Enter the full property address." };
+  if (!inServiceArea(company.service_zips, p.postal_code)) return { error: outsideArea(company) };
   const email = req.client.email.trim();
   if (!req.client.first_name.trim() || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter the client's name and a valid email." };
 

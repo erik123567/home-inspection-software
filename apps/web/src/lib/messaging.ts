@@ -23,7 +23,7 @@ export function smsConfigured() {
 async function sendEmail(to: string, subject: string, text: string, replyTo?: string | null, html?: string): Promise<string> {
   const from = process.env.EMAIL_FROM!;
   if (process.env.RESEND_API_KEY) {
-    const res = await fetch("https://api.resend.com/emails", {
+    const res = await fetch(`${process.env.RESEND_API_URL ?? "https://api.resend.com"}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from, to: [to], subject, text, html, reply_to: replyTo ?? undefined }),
@@ -44,7 +44,7 @@ async function sendEmail(to: string, subject: string, text: string, replyTo?: st
 
 async function sendSms(to: string, text: string): Promise<string> {
   const sid = process.env.TWILIO_ACCOUNT_SID!;
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+  const res = await fetch(`${process.env.TWILIO_API_URL ?? "https://api.twilio.com"}/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: "POST",
     headers: {
       Authorization: "Basic " + Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64"),
@@ -183,6 +183,33 @@ export async function scheduleTimeBased(db: DB, now = new Date()) {
 
 type Brand = { name: string; logo_path: string | null; brand_color: string | null; phone: string | null; website: string | null; email: string | null };
 
+type MessageRow = Tables<"messages">;
+
+/** Sends one queued message now. Returns what happened, for counting. */
+async function sendOne(db: DB, m: MessageRow, brands = new Map<string, Brand | null>()): Promise<"sent" | "failed" | "skipped"> {
+  const ready = m.channel === "email" ? emailConfigured() : smsConfigured();
+  if (!ready) return "skipped";
+  try {
+    let providerId: string;
+    if (m.channel === "email") {
+      if (!brands.has(m.company_id)) {
+        const { data } = await db.from("companies").select("name, logo_path, brand_color, phone, website, email").eq("id", m.company_id).maybeSingle();
+        brands.set(m.company_id, data);
+      }
+      const b = brands.get(m.company_id);
+      // Replies go to the company's own inbox unless a platform-wide reply-to is set.
+      providerId = await sendEmail(m.to_address, m.subject ?? "", m.body, process.env.EMAIL_REPLY_TO ?? b?.email, b ? brandedEmailHtml(m.body, b) : undefined);
+    } else {
+      providerId = await sendSms(m.to_address, m.body);
+    }
+    await db.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), provider_id: providerId, error: null }).eq("id", m.id);
+    return "sent";
+  } catch (e) {
+    await db.from("messages").update({ status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "send failed" }).eq("id", m.id);
+    return "failed";
+  }
+}
+
 export async function sendDue(db: DB, now = new Date(), limit = 100) {
   const { data: due } = await db.from("messages").select("*").eq("status", "queued").lte("send_at", now.toISOString()).order("send_at").limit(limit);
   const result = { sent: 0, failed: 0, skipped: 0 };
@@ -194,26 +221,8 @@ export async function sendDue(db: DB, now = new Date(), limit = 100) {
       result.skipped++;
       continue;
     }
-    const ready = m.channel === "email" ? emailConfigured() : smsConfigured();
-    if (!ready) { result.skipped++; continue; }
-    try {
-      const providerId = m.channel === "email"
-        ? await (async () => {
-          if (!brands.has(m.company_id)) {
-            const { data } = await db.from("companies").select("name, logo_path, brand_color, phone, website, email").eq("id", m.company_id).maybeSingle();
-            brands.set(m.company_id, data);
-          }
-          const b = brands.get(m.company_id);
-          // Replies go to the company's own inbox unless a platform-wide reply-to is set.
-          return sendEmail(m.to_address, m.subject ?? "", m.body, process.env.EMAIL_REPLY_TO ?? b?.email, b ? brandedEmailHtml(m.body, b) : undefined);
-        })()
-        : await sendSms(m.to_address, m.body);
-      await db.from("messages").update({ status: "sent", sent_at: new Date().toISOString(), provider_id: providerId, error: null }).eq("id", m.id);
-      result.sent++;
-    } catch (e) {
-      await db.from("messages").update({ status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "send failed" }).eq("id", m.id);
-      result.failed++;
-    }
+    const r = await sendOne(db, m, brands);
+    result[r]++;
   }
   return result;
 }
@@ -232,4 +241,71 @@ export async function notifyRescheduled(inspectionId: string) {
   if (!data?.scheduled_start) return;
   await enqueueForTrigger(db, inspectionId, "rescheduled", new Date(), data.scheduled_start);
   await sendDue(db);
+}
+
+// ---------------------------------------------------------------------------
+// One-off messages from the office, and texts that come back.
+// ---------------------------------------------------------------------------
+
+/** Merge-field values for a job, for previews and one-off messages. */
+export async function messageValues(db: DB, inspectionId: string) {
+  const i = await loadInspection(db, inspectionId);
+  return i ? mergeValues(i) : null;
+}
+
+export type ManualMessage = {
+  companyId: string; inspectionId?: string | null; contactId?: string | null;
+  channel: "email" | "sms"; to: string; subject?: string | null; body: string; sentBy: string;
+};
+
+/** Sends a message written by the office right away. Merge fields are filled from the job, if there is one. */
+export async function sendManual(db: DB, m: ManualMessage): Promise<{ status: "sent" | "failed" | "skipped"; error?: string | null }> {
+  const values = m.inspectionId ? await messageValues(db, m.inspectionId) : null;
+  const fill = (t: string) => values ? renderMergeFields(t, values) : t;
+  const { data: row, error } = await db.from("messages").insert({
+    company_id: m.companyId, inspection_id: m.inspectionId ?? null, contact_id: m.contactId ?? null, channel: m.channel,
+    to_address: m.to.trim(), subject: m.channel === "email" ? fill(m.subject ?? "") || null : null, body: fill(m.body),
+    sent_by: m.sentBy, occurrence: `manual:${crypto.randomUUID()}`,
+  }).select("*").single();
+  if (error || !row) return { status: "failed", error: error?.message ?? "Could not save the message." };
+  const status = await sendOne(db, row);
+  const { data: after } = await db.from("messages").select("error").eq("id", row.id).maybeSingle();
+  return { status, error: after?.error ?? null };
+}
+
+export const phoneKey = (p: string | null | undefined) => (p ?? "").replace(/\D/g, "").slice(-10);
+
+/**
+ * Stores a text a client or agent sent to the company's number. It goes to the company that last
+ * texted that number (and that job), or else to a contact with that phone.
+ */
+export async function receiveSms(db: DB, sms: { from: string; to: string; body: string; sid: string }) {
+  const key = phoneKey(sms.from);
+  if (key.length < 10) return null;
+  const { data: last } = await db.from("messages").select("company_id, inspection_id, contact_id, to_address")
+    .eq("channel", "sms").eq("direction", "outbound").like("to_address", `%${key.slice(-4)}`)
+    .order("created_at", { ascending: false }).limit(20);
+  const hit = (last ?? []).find((x) => phoneKey(x.to_address) === key);
+  const inspectionId = hit?.inspection_id ?? null;
+  let companyId = hit?.company_id ?? null, contactId = hit?.contact_id ?? null;
+  if (!companyId) {
+    const { data: cs } = await db.from("contacts").select("id, company_id, phone").like("phone", `%${key.slice(-4)}`).limit(50);
+    const c = (cs ?? []).find((x) => phoneKey(x.phone) === key);
+    if (!c) return null;
+    companyId = c.company_id; contactId = c.id;
+  }
+  if (!contactId) {
+    const { data: cs } = await db.from("contacts").select("id, phone").eq("company_id", companyId).like("phone", `%${key.slice(-4)}`).limit(50);
+    contactId = (cs ?? []).find((x) => phoneKey(x.phone) === key)?.id ?? null;
+  }
+  const { data } = await db.from("messages").insert({
+    company_id: companyId, inspection_id: inspectionId, contact_id: contactId, channel: "sms", direction: "inbound",
+    from_address: sms.from, to_address: sms.to, body: sms.body.slice(0, 2000), status: "received", provider_id: sms.sid,
+    sent_at: new Date().toISOString(), occurrence: `in:${sms.sid}`,
+  }).select("id").single();
+  // A STOP reply opts the contact out of texts.
+  if (contactId && /^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i.test(sms.body)) {
+    await db.from("contacts").update({ sms_opt_in: false }).eq("id", contactId);
+  }
+  return data?.id ?? null;
 }

@@ -158,6 +158,14 @@ card that adds it to the repair request. "Summary PDF" prints just the cover and
 - **Agents book from their portal.** "Book an inspection for a client" opens booking with the
   agent filled in and tied to their existing contact; the job is marked as agent-booked.
 
+## Office: messages, inbox, invoices, calendar
+
+- **Messages:** send an email or text from any job or client page, typed or from a template, with merge fields filled in. Every message, automatic or by hand, shows in that job's and client's message history. Emails go out with the company logo and color, and replies go to the company email.
+- **Inbox:** texts clients and agents send back show up in the Inbox as conversations, with an unread count in the menu. Reply right there. A client who texts STOP stops getting texts. Needs the Twilio webhook (see the go-live guide).
+- **Invoices:** add, change or remove invoice lines on the job (a negative amount is a discount). Totals and the job price update. Record payments, refund all or part of one (card payments refund to the card through Stripe), and email or text the client a pay-online link. Clients get an invoice or receipt page and PDF from their link.
+- **Calendar:** month view next to the week view, plus a list of booked jobs that still need a time.
+- **Service area:** list the ZIP codes you serve in Settings (a trailing * covers a range, like 212*). Online booking turns away addresses outside them.
+
 ## Accounts needed to go live
 
 Step-by-step setup: [docs/go-live.md](docs/go-live.md).

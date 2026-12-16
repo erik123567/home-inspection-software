@@ -3,8 +3,11 @@ import { notFound } from "next/navigation";
 import { getContext } from "@/lib/session";
 import { Badge, Button, Card, Field, Input, LinkButton, PageHeader, Select, Textarea } from "@/components/ui";
 import { formatAddress, formatCents, formatDateTime, fullName, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
-import { addNote, createReinspection, recordPayment, setStatus, updateSchedule } from "../actions";
+import { addNote, createReinspection, deleteInvoiceLine, recordPayment, saveInvoiceLine, sendPaymentLink, setStatus, updateSchedule } from "../actions";
+import { RefundForm } from "./refund-form";
 import { localDate } from "@his/shared";
+import { MessageComposer, type Recipient, type Template } from "@/components/message-composer";
+import { MessageThread } from "@/components/message-thread";
 
 const ROLE_LABEL: Record<string, string> = { client: "Client", buyer_agent: "Buyer's agent", listing_agent: "Listing agent", attorney: "Attorney", other: "Other" };
 
@@ -16,23 +19,28 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
   const { data: i } = await supabase.from("inspections").select(`
     *, properties(*),
     inspection_services(*),
-    inspection_contacts(role, contacts(id, first_name, last_name, email, phone, type, agencies(name))),
+    inspection_contacts(role, contacts(id, first_name, last_name, email, phone, type, sms_opt_in, agencies(name))),
     inspection_inspectors(member_id, company_members(display_name, color)),
-    invoices(*, payments(*)),
+    invoices(*, payments(*), invoice_lines(*)),
     agreements(id, signed_at, sent_at, created_at)
   `).eq("id", id).maybeSingle();
   if (!i) notFound();
 
-  const [{ data: release }, { data: events }, { data: members }, { data: messages }, { data: questions }, { data: services }, { data: related }] = await Promise.all([
+  const [{ data: release }, { data: events }, { data: members }, { data: messages }, { data: questions }, { data: services }, { data: related }, { data: templates }] = await Promise.all([
     supabase.rpc("inspection_release_status", { iid: id }).maybeSingle(),
     supabase.from("events").select("*").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("company_members").select("id, display_name").eq("is_active", true).neq("role", "office").order("display_name"),
-    supabase.from("messages").select("id, channel, to_address, subject, status, send_at, sent_at, error").eq("inspection_id", id).order("send_at", { ascending: false }),
+    supabase.from("messages").select("id, direction, channel, to_address, from_address, subject, body, status, send_at, sent_at, created_at, error, automation_id").eq("inspection_id", id).order("created_at", { ascending: true }).limit(200),
     supabase.from("report_questions").select("id, asked_by, question, answer, answerable, created_at").eq("inspection_id", id).order("created_at", { ascending: false }).limit(50),
     supabase.from("services").select("id, name, base_price_cents").eq("is_active", true).order("kind").order("sort_order"),
     supabase.from("inspections").select("id, number, status, scheduled_start, reinspection_of")
       .or(`reinspection_of.eq.${id}${i.reinspection_of ? `,id.eq.${i.reinspection_of}` : ""}`),
+    supabase.from("message_templates").select("id, name, channel, subject, body").order("name"),
   ]);
+  const recipients: Recipient[] = i.inspection_contacts.filter((c) => c.contacts).map((c) => ({
+    key: `${c.role}:${c.contacts!.id}`, label: `${ROLE_LABEL[c.role] ?? c.role}: ${fullName(c.contacts)}`,
+    contactId: c.contacts!.id, email: c.contacts!.email, phone: c.contacts!.phone, smsOptIn: c.contacts!.sms_opt_in,
+  }));
   const original = related?.find((r) => r.id === i.reinspection_of);
   const reinspections = (related ?? []).filter((r) => r.reinspection_of === id);
 
@@ -122,18 +130,68 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
             </ul>
           </Card>
 
-          <Card title="Services and invoice">
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-slate-100">
-                {i.inspection_services.map((s) => (
-                  <tr key={s.id}><td className="py-2">{s.name}</td><td className="py-2 text-right tabular-nums">{formatCents(s.price_cents)}</td></tr>
-                ))}
-                {i.discount_cents > 0 && <tr><td className="py-2">Discount</td><td className="py-2 text-right tabular-nums">−{formatCents(i.discount_cents)}</td></tr>}
-                <tr className="font-semibold"><td className="py-2">Total</td><td className="py-2 text-right tabular-nums">{formatCents(i.total_cents ?? 0)}</td></tr>
-                {invoice && <tr><td className="py-2 text-slate-600">Paid</td><td className="py-2 text-right tabular-nums text-slate-600">{formatCents(invoice.amount_paid_cents)}</td></tr>}
-              </tbody>
-            </table>
-            {invoice && isOffice && invoice.status !== "paid" && (
+          <Card title={invoice ? `Invoice #${invoice.number}` : "Services"} actions={invoice ? <span className="flex items-center gap-3 text-sm">
+              <Badge className={invoice.status === "paid" ? "bg-emerald-100 text-emerald-800" : invoice.status === "refunded" ? "bg-slate-200 text-slate-700" : "bg-amber-100 text-amber-800"}>{invoice.status === "open" ? (invoice.amount_paid_cents > 0 ? "Partly paid" : "Unpaid") : invoice.status[0]!.toUpperCase() + invoice.status.slice(1)}</Badge>
+              <a className="text-slate-600 underline" href={`/r/${i.public_token}/invoice.pdf`}>{invoice.status === "paid" ? "Receipt PDF" : "Invoice PDF"}</a>
+            </span> : undefined}>
+            {invoice ? (
+              <>
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {[...invoice.invoice_lines].sort((a, b) => a.sort_order - b.sort_order).map((l) => isOffice ? (
+                    <li key={l.id} className="flex items-center gap-2 py-1.5">
+                      <form action={saveInvoiceLine} className="flex flex-1 items-center gap-2">
+                        <input type="hidden" name="invoice_id" value={invoice.id} /><input type="hidden" name="line_id" value={l.id} />
+                        <Input name="description" aria-label="Line description" defaultValue={l.description} className="flex-1 py-1" />
+                        <Input name="amount" aria-label="Line amount" defaultValue={((l.amount_cents ?? 0) / 100).toFixed(2)} className="w-24 py-1 text-right tabular-nums" />
+                        <Button variant="ghost" className="px-2 py-1 text-xs">Save</Button>
+                      </form>
+                      <form action={deleteInvoiceLine}><input type="hidden" name="invoice_id" value={invoice.id} /><input type="hidden" name="line_id" value={l.id} />
+                        <button className="px-1 text-slate-400 hover:text-rose-700" aria-label={`Remove ${l.description}`}>×</button></form>
+                    </li>
+                  ) : (
+                    <li key={l.id} className="flex justify-between py-2"><span>{l.description}</span><span className="tabular-nums">{formatCents(l.amount_cents ?? 0)}</span></li>
+                  ))}
+                </ul>
+                {isOffice && invoice.status !== "void" && (
+                  <form action={saveInvoiceLine} className="mt-2 flex items-center gap-2 text-sm">
+                    <input type="hidden" name="invoice_id" value={invoice.id} />
+                    <Input name="description" aria-label="New line description" placeholder="Add a fee or discount (e.g. Trip charge, or −50 for a discount)" className="flex-1 py-1" required />
+                    <Input name="amount" aria-label="New line amount" placeholder="0.00" className="w-24 py-1 text-right" required />
+                    <Button variant="secondary" className="py-1 text-xs">Add line</Button>
+                  </form>
+                )}
+                <table className="mt-3 w-full text-sm"><tbody>
+                  {invoice.discount_cents > 0 && <tr><td className="py-1 text-slate-600">Discounts</td><td className="py-1 text-right tabular-nums text-slate-600">−{formatCents(invoice.discount_cents)}</td></tr>}
+                  <tr className="font-semibold"><td className="py-1">Total</td><td className="py-1 text-right tabular-nums">{formatCents(invoice.total_cents)}</td></tr>
+                  <tr><td className="py-1 text-slate-600">Paid</td><td className="py-1 text-right tabular-nums text-slate-600">{formatCents(invoice.amount_paid_cents)}</td></tr>
+                  {invoice.refunded_cents > 0 && <tr><td className="py-1 text-rose-700">Refunded</td><td className="py-1 text-right tabular-nums text-rose-700">{formatCents(invoice.refunded_cents)}</td></tr>}
+                  {invoice.total_cents - invoice.amount_paid_cents > 0 && <tr className="font-medium"><td className="py-1">Balance due</td><td className="py-1 text-right tabular-nums">{formatCents(invoice.total_cents - invoice.amount_paid_cents)}</td></tr>}
+                </tbody></table>
+                {invoice.payments.length > 0 && (
+                  <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
+                    {[...invoice.payments].sort((a, b) => a.received_at.localeCompare(b.received_at)).map((p) => {
+                      const refunded = invoice.payments.filter((r) => r.refund_of === p.id).reduce((t, r) => t - r.amount_cents, 0);
+                      return (
+                        <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={p.amount_cents < 0 ? "text-rose-700" : ""}>
+                            {p.amount_cents < 0 ? "Refund" : "Payment"} · {p.amount_cents < 0 && p.stripe_refund_id ? "to card" : p.method === "card" && p.stripe_payment_intent_id ? "card online" : p.method}{p.notes ? ` · ${p.notes}` : ""} · {formatDateTime(p.received_at, tz)}
+                          </span>
+                          <span className="flex items-center gap-3">
+                            <span className={`tabular-nums ${p.amount_cents < 0 ? "text-rose-700" : ""}`}>{p.amount_cents < 0 ? "−" : ""}{formatCents(Math.abs(p.amount_cents))}</span>
+                            {isOffice && p.amount_cents > 0 && p.amount_cents - refunded > 0 && <RefundForm paymentId={p.id} maxCents={p.amount_cents - refunded} online={!!p.stripe_payment_intent_id} />}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <table className="w-full text-sm"><tbody className="divide-y divide-slate-100">
+                {i.inspection_services.map((s) => <tr key={s.id}><td className="py-2">{s.name}</td><td className="py-2 text-right tabular-nums">{formatCents(s.price_cents)}</td></tr>)}
+              </tbody></table>
+            )}
+            {invoice && isOffice && invoice.status !== "paid" && invoice.total_cents > invoice.amount_paid_cents && (
               <form action={recordPayment} className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
                 <input type="hidden" name="invoice_id" value={invoice.id} />
                 <input type="hidden" name="inspection_id" value={i.id} />
@@ -145,20 +203,24 @@ export default async function InspectionPage({ params }: PageProps<"/inspections
                 <Button variant="secondary">Record payment</Button>
               </form>
             )}
+            {invoice && isOffice && invoice.total_cents > invoice.amount_paid_cents && (
+              <form action={sendPaymentLink} className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <input type="hidden" name="inspection_id" value={i.id} />
+                <span className="text-slate-600">Send the client a link to pay online:</span>
+                <Button variant="ghost" name="channel" value="email" className="py-1 text-xs">Email it</Button>
+                <Button variant="ghost" name="channel" value="sms" className="py-1 text-xs">Text it</Button>
+              </form>
+            )}
           </Card>
 
-          {isOffice && (messages ?? []).length > 0 && (
+          {isOffice && (
             <Card title="Messages">
-              <ul className="divide-y divide-slate-100 text-sm">
-                {(messages ?? []).map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span className="min-w-0 flex-1 truncate">{m.channel === "sms" ? "Text" : "Email"} to {m.to_address}{m.subject ? `: ${m.subject}` : ""}</span>
-                    <span className="text-xs text-slate-500" title={m.error ?? undefined}>
-                      {m.status === "sent" ? `Sent ${formatDateTime(m.sent_at, tz)}` : m.status === "queued" ? `Scheduled ${formatDateTime(m.send_at, tz)}` : m.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex max-h-96 flex-col-reverse overflow-y-auto"><MessageThread messages={messages ?? []} tz={tz} /></div>
+              {recipients.length > 0 && (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <MessageComposer recipients={recipients} templates={(templates ?? []) as Template[]} inspectionId={i.id} />
+                </div>
+              )}
             </Card>
           )}
 

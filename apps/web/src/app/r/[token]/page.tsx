@@ -65,6 +65,7 @@ export default async function ClientPortal({ params, searchParams }: PageProps<"
           {due > 0 && (stripeConfigured()
             ? <form action={payOnline}><input type="hidden" name="token" value={token} /><Button>Pay {formatCents(due)} by card</Button><p className="mt-2 text-xs text-slate-500">Secure checkout by Stripe.</p></form>
             : <p className="text-sm text-slate-600">You can pay your inspector by check or card at the inspection{c.phone ? `, or call ${c.phone}` : ""}.</p>)}
+          <p className={due > 0 ? "mt-3 text-sm" : "text-sm"}><a className="underline" href={`/r/${token}/invoice.pdf`}>Download {due <= 0 ? "receipt" : "invoice"} (PDF)</a></p>
         </Card>
       )}
 

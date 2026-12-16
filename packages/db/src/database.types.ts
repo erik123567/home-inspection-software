@@ -251,14 +251,14 @@ isOneToOne: false
                   ]
                 },"companies": {
                   Row: {
-                    "address": string | null,"agent_report_access": boolean,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"brand_color": string | null,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"report_qa": boolean,"require_payment": boolean,"require_signed_agreement": boolean,"review_url": string | null,"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
+                    "address": string | null,"agent_report_access": boolean,"ai_matching": boolean,"booking_enabled": boolean,"booking_lead_hours": number,"booking_slot_minutes": number,"brand_color": string | null,"created_at": string,"default_buffer_minutes": number,"email": string | null,"id": string,"license_number": string | null,"logo_path": string | null,"name": string,"phone": string | null,"report_qa": boolean,"require_payment": boolean,"require_signed_agreement": boolean,"review_url": string | null,"service_zips": (string)[],"slug": string,"state_code": string | null,"stripe_account_id": string | null,"timezone": string,"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"brand_color"?: string | null,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"report_qa"?: boolean,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"brand_color"?: string | null,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name": string,"phone"?: string | null,"report_qa"?: boolean,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"service_zips"?: (string)[],"slug": string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"brand_color"?: string | null,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"report_qa"?: boolean,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"agent_report_access"?: boolean,"ai_matching"?: boolean,"booking_enabled"?: boolean,"booking_lead_hours"?: number,"booking_slot_minutes"?: number,"brand_color"?: string | null,"created_at"?: string,"default_buffer_minutes"?: number,"email"?: string | null,"id"?: string,"license_number"?: string | null,"logo_path"?: string | null,"name"?: string,"phone"?: string | null,"report_qa"?: boolean,"require_payment"?: boolean,"require_signed_agreement"?: boolean,"review_url"?: string | null,"service_zips"?: (string)[],"slug"?: string,"state_code"?: string | null,"stripe_account_id"?: string | null,"timezone"?: string,"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
@@ -491,14 +491,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "amount_paid_cents": number,"company_id": string,"created_at": string,"discount_cents": number,"due_at": string | null,"id": string,"inspection_id": string | null,"number": number,"status": Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id": string | null,"stripe_payment_intent_id": string | null,"subtotal_cents": number,"tax_cents": number,"total_cents": number,"updated_at": string
+                    "amount_paid_cents": number,"company_id": string,"created_at": string,"discount_cents": number,"due_at": string | null,"id": string,"inspection_id": string | null,"number": number,"refunded_cents": number,"status": Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id": string | null,"stripe_payment_intent_id": string | null,"subtotal_cents": number,"tax_cents": number,"total_cents": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paid_cents"?: number,"company_id": string,"created_at"?: string,"discount_cents"?: number,"due_at"?: string | null,"id"?: string,"inspection_id"?: string | null,"number"?: number,"status"?: Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"subtotal_cents"?: number,"tax_cents"?: number,"total_cents"?: number,"updated_at"?: string
+                    "amount_paid_cents"?: number,"company_id": string,"created_at"?: string,"discount_cents"?: number,"due_at"?: string | null,"id"?: string,"inspection_id"?: string | null,"number"?: number,"refunded_cents"?: number,"status"?: Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"subtotal_cents"?: number,"tax_cents"?: number,"total_cents"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "amount_paid_cents"?: number,"company_id"?: string,"created_at"?: string,"discount_cents"?: number,"due_at"?: string | null,"id"?: string,"inspection_id"?: string | null,"number"?: number,"status"?: Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"subtotal_cents"?: number,"tax_cents"?: number,"total_cents"?: number,"updated_at"?: string
+                    "amount_paid_cents"?: number,"company_id"?: string,"created_at"?: string,"discount_cents"?: number,"due_at"?: string | null,"id"?: string,"inspection_id"?: string | null,"number"?: number,"refunded_cents"?: number,"status"?: Database["public"]['Enums']["invoice_status"],"stripe_checkout_session_id"?: string | null,"stripe_payment_intent_id"?: string | null,"subtotal_cents"?: number,"tax_cents"?: number,"total_cents"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -613,14 +613,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "automation_id": string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id": string | null,"created_at": string,"error": string | null,"id": string,"inspection_id": string | null,"occurrence": string,"provider_id": string | null,"send_at": string,"sent_at": string | null,"status": Database["public"]['Enums']["message_status"],"subject": string | null,"to_address": string
+                    "automation_id": string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id": string | null,"created_at": string,"direction": string,"error": string | null,"from_address": string | null,"id": string,"inspection_id": string | null,"occurrence": string,"provider_id": string | null,"read_at": string | null,"send_at": string,"sent_at": string | null,"sent_by": string | null,"status": Database["public"]['Enums']["message_status"],"subject": string | null,"to_address": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "automation_id"?: string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address": string
+                    "automation_id"?: string | null,"body": string,"channel": Database["public"]['Enums']["message_channel"],"company_id": string,"contact_id"?: string | null,"created_at"?: string,"direction"?: string,"error"?: string | null,"from_address"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"read_at"?: string | null,"send_at"?: string,"sent_at"?: string | null,"sent_by"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address": string
                   }
                   Update: {
-                    "automation_id"?: string | null,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"company_id"?: string,"contact_id"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"send_at"?: string,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address"?: string
+                    "automation_id"?: string | null,"body"?: string,"channel"?: Database["public"]['Enums']["message_channel"],"company_id"?: string,"contact_id"?: string | null,"created_at"?: string,"direction"?: string,"error"?: string | null,"from_address"?: string | null,"id"?: string,"inspection_id"?: string | null,"occurrence"?: string,"provider_id"?: string | null,"read_at"?: string | null,"send_at"?: string,"sent_at"?: string | null,"sent_by"?: string | null,"status"?: Database["public"]['Enums']["message_status"],"subject"?: string | null,"to_address"?: string
                   }
                   Relationships: [
                     {
@@ -651,14 +651,14 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "amount_cents": number,"company_id": string,"created_at": string,"id": string,"invoice_id": string,"method": string,"notes": string | null,"received_at": string,"stripe_charge_id": string | null,"stripe_payment_intent_id": string | null
+                    "amount_cents": number,"company_id": string,"created_at": string,"id": string,"invoice_id": string,"method": string,"notes": string | null,"received_at": string,"refund_of": string | null,"stripe_charge_id": string | null,"stripe_payment_intent_id": string | null,"stripe_refund_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"company_id": string,"created_at"?: string,"id"?: string,"invoice_id": string,"method"?: string,"notes"?: string | null,"received_at"?: string,"stripe_charge_id"?: string | null,"stripe_payment_intent_id"?: string | null
+                    "amount_cents": number,"company_id": string,"created_at"?: string,"id"?: string,"invoice_id": string,"method"?: string,"notes"?: string | null,"received_at"?: string,"refund_of"?: string | null,"stripe_charge_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null
                   }
                   Update: {
-                    "amount_cents"?: number,"company_id"?: string,"created_at"?: string,"id"?: string,"invoice_id"?: string,"method"?: string,"notes"?: string | null,"received_at"?: string,"stripe_charge_id"?: string | null,"stripe_payment_intent_id"?: string | null
+                    "amount_cents"?: number,"company_id"?: string,"created_at"?: string,"id"?: string,"invoice_id"?: string,"method"?: string,"notes"?: string | null,"received_at"?: string,"refund_of"?: string | null,"stripe_charge_id"?: string | null,"stripe_payment_intent_id"?: string | null,"stripe_refund_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -672,6 +672,12 @@ isOneToOne: false
       columns: ["invoice_id"]
 isOneToOne: false
       referencedRelation: "invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_refund_of_fkey"
+      columns: ["refund_of"]
+isOneToOne: false
+      referencedRelation: "payments"
       referencedColumns: ["id"]
     }
                   ]
@@ -1185,7 +1191,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "booking_source": "office"|"online"|"agent"|"phone"|"import","comment_severity": "info"|"maintenance"|"recommendation"|"deficiency"|"safety","contact_type": "client"|"agent"|"attorney"|"lender"|"other","foundation_type": "basement"|"crawlspace"|"slab"|"other","inspection_contact_role": "client"|"buyer_agent"|"listing_agent"|"attorney"|"other","inspection_status": "requested"|"confirmed"|"in_progress"|"completed"|"published"|"cancelled","invoice_status": "draft"|"open"|"paid"|"void"|"refunded","media_kind": "photo"|"video"|"audio"|"document","member_role": "owner"|"office"|"inspector","message_channel": "email"|"sms","message_status": "queued"|"sent"|"delivered"|"failed"|"cancelled","rating": "inspected"|"not_inspected"|"not_present"|"deficient"|"maintenance"|"safety","service_kind": "service"|"add_on","upload_state": "pending"|"uploading"|"uploaded"|"failed"
+            "booking_source": "office"|"online"|"agent"|"phone"|"import","comment_severity": "info"|"maintenance"|"recommendation"|"deficiency"|"safety","contact_type": "client"|"agent"|"attorney"|"lender"|"other","foundation_type": "basement"|"crawlspace"|"slab"|"other","inspection_contact_role": "client"|"buyer_agent"|"listing_agent"|"attorney"|"other","inspection_status": "requested"|"confirmed"|"in_progress"|"completed"|"published"|"cancelled","invoice_status": "draft"|"open"|"paid"|"void"|"refunded","media_kind": "photo"|"video"|"audio"|"document","member_role": "owner"|"office"|"inspector","message_channel": "email"|"sms","message_status": "queued"|"sent"|"delivered"|"failed"|"cancelled"|"received","rating": "inspected"|"not_inspected"|"not_present"|"deficient"|"maintenance"|"safety","service_kind": "service"|"add_on","upload_state": "pending"|"uploading"|"uploaded"|"failed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1305,7 +1311,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "booking_source": ["office", "online", "agent", "phone", "import"],"comment_severity": ["info", "maintenance", "recommendation", "deficiency", "safety"],"contact_type": ["client", "agent", "attorney", "lender", "other"],"foundation_type": ["basement", "crawlspace", "slab", "other"],"inspection_contact_role": ["client", "buyer_agent", "listing_agent", "attorney", "other"],"inspection_status": ["requested", "confirmed", "in_progress", "completed", "published", "cancelled"],"invoice_status": ["draft", "open", "paid", "void", "refunded"],"media_kind": ["photo", "video", "audio", "document"],"member_role": ["owner", "office", "inspector"],"message_channel": ["email", "sms"],"message_status": ["queued", "sent", "delivered", "failed", "cancelled"],"rating": ["inspected", "not_inspected", "not_present", "deficient", "maintenance", "safety"],"service_kind": ["service", "add_on"],"upload_state": ["pending", "uploading", "uploaded", "failed"]
+            "booking_source": ["office", "online", "agent", "phone", "import"],"comment_severity": ["info", "maintenance", "recommendation", "deficiency", "safety"],"contact_type": ["client", "agent", "attorney", "lender", "other"],"foundation_type": ["basement", "crawlspace", "slab", "other"],"inspection_contact_role": ["client", "buyer_agent", "listing_agent", "attorney", "other"],"inspection_status": ["requested", "confirmed", "in_progress", "completed", "published", "cancelled"],"invoice_status": ["draft", "open", "paid", "void", "refunded"],"media_kind": ["photo", "video", "audio", "document"],"member_role": ["owner", "office", "inspector"],"message_channel": ["email", "sms"],"message_status": ["queued", "sent", "delivered", "failed", "cancelled", "received"],"rating": ["inspected", "not_inspected", "not_present", "deficient", "maintenance", "safety"],"service_kind": ["service", "add_on"],"upload_state": ["pending", "uploading", "uploaded", "failed"]
           }
         }
 } as const

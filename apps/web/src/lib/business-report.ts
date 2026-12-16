@@ -37,7 +37,7 @@ export async function loadBusinessReport(range: Range) {
         inspection_services(name, price_cents),
         inspection_contacts(role, contacts(id, first_name, last_name, agencies(name))),
         inspection_inspectors(member_id, company_members(display_name, pay_type, pay_value)),
-        invoices(total_cents, amount_paid_cents, status)`)
+        invoices(total_cents, amount_paid_cents, refunded_cents, status)`)
       .neq("status", "cancelled").gte("scheduled_start", start).lt("scheduled_start", end).order("scheduled_start").limit(5000),
     supabase.from("inspections").select("id", { count: "exact", head: true }).eq("status", "cancelled").gte("scheduled_start", start).lt("scheduled_start", end),
     supabase.from("payments").select("amount_cents, method").gte("received_at", start).lt("received_at", end).limit(10000),
@@ -47,7 +47,7 @@ export async function loadBusinessReport(range: Range) {
   const jobs = rows ?? [];
   const biz: BizJob[] = jobs.map((j) => ({
     id: j.id, totalCents: j.total_cents ?? 0, source: j.source,
-    paidCents: j.invoices.reduce((s, inv) => s + (inv.status === "void" ? 0 : inv.amount_paid_cents), 0),
+    paidCents: j.invoices.reduce((s, inv) => s + (inv.status === "void" ? 0 : inv.amount_paid_cents - inv.refunded_cents), 0),
     services: j.inspection_services.map((s) => ({ name: s.name, priceCents: s.price_cents })),
     agents: j.inspection_contacts.filter((c) => c.role === "buyer_agent" && c.contacts).map((c) => ({ id: c.contacts!.id, name: fullName(c.contacts), agency: c.contacts!.agencies?.name ?? null })),
     inspectors: j.inspection_inspectors.map((i) => ({ id: i.member_id, name: i.company_members?.display_name ?? "?", payType: i.company_members?.pay_type ?? "none", payValue: Number(i.company_members?.pay_value ?? 0) })),
